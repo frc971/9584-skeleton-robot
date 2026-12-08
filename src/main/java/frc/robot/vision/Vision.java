@@ -53,6 +53,12 @@ public class Vision extends SubsystemBase {
         double yawRateRadPerSec();
 
         /**
+         * How far the wheel odometry may have drifted since vision last corrected it, meters
+         * (OdometryTrust: pushing and skidding make it grow). 0 if the drivetrain does not track it.
+         */
+        double odometryUncertaintyMeters();
+
+        /**
          * @param timestampSeconds capture time on the FPGA clock; the drivetrain converts it
          */
         void addVisionMeasurement(Pose2d pose, double timestampSeconds, Matrix<N3, N1> stdDevs);
@@ -103,9 +109,11 @@ public class Vision extends SubsystemBase {
     public void periodic() {
         Pose2d robotPose = estimator.pose();
         double yawRate = estimator.yawRateRadPerSec();
+        double odometryUncertainty = estimator.odometryUncertaintyMeters();
         double yawDegrees = robotPose.getRotation().getDegrees();
         Logger.recordOutput(kLog + "GyroYawDegrees", yawDegrees);
         Logger.recordOutput(kLog + "OmegaRadPerSec", yawRate);
+        Logger.recordOutput(kLog + "OdometryUncertaintyMeters", odometryUncertainty);
 
         List<VisionMeasurement> estimates = new ArrayList<>();
         List<VisionFilter.Decision> decisions = new ArrayList<>();
@@ -125,7 +133,7 @@ public class Vision extends SubsystemBase {
             }
             VisionMeasurement m = maybe.get();
             double last = lastTimestamps.getOrDefault(camera.name(), Double.NaN);
-            VisionFilter.Decision d = filter.evaluate(m, robotPose, yawRate, last);
+            VisionFilter.Decision d = filter.evaluate(m, robotPose, yawRate, last, odometryUncertainty);
             if (d.reason() == RejectReason.DUPLICATE) {
                 // Same image as last loop: already handled, and logging it again would make one
                 // estimate look like many. Counted only.

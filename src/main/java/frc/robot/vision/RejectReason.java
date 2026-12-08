@@ -11,6 +11,19 @@ package frc.robot.vision;
 public enum RejectReason {
     /** Not rejected: the estimate was applied. */
     ACCEPTED,
+    /**
+     * Applied although it was a single-tag estimate further than the normal correction cap:
+     * the accumulated odometry uncertainty (slip, pushing) covered the correction, so the
+     * estimate was the better bet. See OdometryTrust.
+     */
+    ACCEPTED_UNCERTAIN_ODOMETRY,
+    /**
+     * Applied although it was a single-tag estimate further than the normal correction cap:
+     * several consecutive single-tag estimates agreed with each other on where the robot is, which
+     * a bad solve does not do. This is how the robot recovers from a wrong pose when only one tag
+     * is ever in view (2026 mttd q68: 94 of 112 estimates were single-tag).
+     */
+    ACCEPTED_RECOVERY,
     /** The camera saw no tags. */
     NO_TAGS,
     /** Same capture timestamp as the last estimate from this camera: already applied. */
@@ -30,8 +43,10 @@ public enum RejectReason {
     /** Tags too far away to be accurate. */
     TOO_FAR,
     /**
-     * Single-tag estimate that would move the pose further than any real correction. Multi-tag
-     * estimates are never rejected for this, so the robot can always recover from a bad pose.
+     * Single-tag estimate that would move the pose further than any real correction, and neither
+     * recovery rule applied (odometry uncertainty too small, not enough agreeing estimates).
+     * Multi-tag estimates are never rejected for this, so the robot can always recover from a bad
+     * pose when it sees two tags.
      */
     LARGE_CORRECTION,
     /**
@@ -41,5 +56,10 @@ public enum RejectReason {
      * Limelight reporting a zero pose in its own center-origin field frame (an inference, not
      * confirmed with Limelight).
      */
-    FIELD_CENTER
+    FIELD_CENTER;
+
+    /** True for every reason that means the estimate was applied. */
+    public boolean isAccepted() {
+        return this == ACCEPTED || this == ACCEPTED_UNCERTAIN_ODOMETRY || this == ACCEPTED_RECOVERY;
+    }
 }

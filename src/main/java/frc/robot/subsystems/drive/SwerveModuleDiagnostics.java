@@ -214,6 +214,18 @@ public class SwerveModuleDiagnostics {
     private final ModuleDiagnostics[] modules;
     private final List<BaseStatusSignal> allSignals = new ArrayList<>();
 
+    /**
+     * Each module's drive stator current from the last {@link #logPeriodic()}, in module order.
+     * OdometryTrust reads this to tell when a wheel is at its traction limit.
+     */
+    public double[] driveStatorCurrentsAmps() {
+        double[] amps = new double[modules.length];
+        for (int i = 0; i < modules.length; i++) {
+            amps[i] = modules[i].driveStatorCurrent.getValueAsDouble();
+        }
+        return amps;
+    }
+
     public SwerveModuleDiagnostics(SwerveModule<TalonFX, TalonFX, CANcoder>[] swerveModules) {
         modules = new ModuleDiagnostics[swerveModules.length];
         List<BaseStatusSignal> measurementSignals = new ArrayList<>();
