@@ -12,14 +12,19 @@ import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 
+import edu.wpi.first.math.Matrix;
+import edu.wpi.first.math.VecBuilder;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.kinematics.SwerveDriveOdometry;
+import edu.wpi.first.math.numbers.N1;
+import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.RobotController;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
@@ -71,6 +76,18 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
     private final SwerveDriveOdometry rawOdometry;
 
     /**
+     * How far the odometry may have drifted (pushing, skidding) since vision last corrected it.
+     * Feeds the pose estimator's state std devs and the vision filter's recovery rule.
+     */
+    private final OdometryTrust odometryTrust;
+    /** Heading state std dev handed to the estimator; vision never corrects heading anyway. */
+    private static final double kHeadingStateStdDev = 0.1;
+    /** Re-send state std devs only when they changed by more than this, to keep CAN-loop locking rare. */
+    private static final double kStateStdDevResendMeters = 0.01;
+    private double lastTrustUpdateSec = Double.NaN;
+    private double appliedStateStdDev = Double.NaN;
+
+    /**
      * Set once the physics model exists. The generated class starts its simulation thread inside its
      * constructor, before this field is assigned, so {@link #updateSimState} must handle null.
      */
@@ -96,6 +113,8 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
 
         SwerveDriveState state = getState();
         rawOdometry = new SwerveDriveOdometry(getKinematics(), state.RawHeading, state.ModulePositions, state.Pose);
+        odometryTrust = new OdometryTrust(
+            OdometryTrust.Config.defaults(SwerveConfigOverrides.kDriveSlipCurrentAmps), getModuleLocations());
 
         if (Utils.isSimulation()) {
             startMapleSim();
@@ -129,6 +148,24 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
     @Override
     public double yawRateRadPerSec() {
         return getState().Speeds.omegaRadiansPerSecond;
+    }
+
+    @Override
+    public double odometryUncertaintyMeters() {
+        return odometryTrust.uncertaintyMeters();
+    }
+
+    /** The generated class converts the timestamp; this also tells OdometryTrust a correction landed. */
+    @Override
+    public void addVisionMeasurement(Pose2d visionRobotPoseMeters, double timestampSeconds,
+        Matrix<N3, N1> visionMeasurementStdDevs) {
+        double residual = visionRobotPoseMeters.getTranslation().getDistance(getState().Pose.getTranslation());
+        super.addVisionMeasurement(visionRobotPoseMeters, timestampSeconds, visionMeasurementStdDevs);
+        odometryTrust.onVisionAccepted(residual, visionMeasurementStdDevs.get(0, 0));
+    }
+
+    public OdometryTrust odometryTrust() {
+        return odometryTrust;
     }
 
     // ---- periodic + logging ----
@@ -165,6 +202,7 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
         Logger.recordOutput("Drive/OnBump", isRobotOnBump());
 
         moduleDiagnostics.logPeriodic();
+        updateOdometryTrust(state);
         if (DriverStation.isDisabled()) {
             // Reads configs back over CAN, so only while disabled to avoid blocking the drive loop.
             configOverrides.verifyPeriodic();
@@ -174,6 +212,30 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
         Logger.recordOutput("Drive/TargetStates", state.ModuleTargets);
         Logger.recordOutput("Drive/MeasuredStates", state.ModuleStates);
         Logger.recordOutput("Drive/MeasuredSpeeds", state.Speeds);
+    }
+
+    /**
+     * Feeds this loop's module measurements to {@link OdometryTrust} and hands the estimator the
+     * resulting state std devs, so an accepted vision estimate after a long push moves the pose
+     * nearly all the way instead of the usual fraction. Logged under Drive/Trust/.
+     */
+    private void updateOdometryTrust(SwerveDriveState state) {
+        double now = Timer.getFPGATimestamp();
+        double dt = Double.isNaN(lastTrustUpdateSec) ? 0.02 : now - lastTrustUpdateSec;
+        lastTrustUpdateSec = now;
+        odometryTrust.update(dt, state.ModuleStates, state.Speeds.omegaRadiansPerSecond,
+            moduleDiagnostics.driveStatorCurrentsAmps());
+
+        double sd = odometryTrust.stateStdDevMeters();
+        if (Double.isNaN(appliedStateStdDev) || Math.abs(sd - appliedStateStdDev) > kStateStdDevResendMeters) {
+            setStateStdDevs(VecBuilder.fill(sd, sd, kHeadingStateStdDev));
+            appliedStateStdDev = sd;
+        }
+        Logger.recordOutput("Drive/Trust/UncertaintyMeters", odometryTrust.uncertaintyMeters());
+        Logger.recordOutput("Drive/Trust/StateStdDevMeters", sd);
+        Logger.recordOutput("Drive/Trust/Pushing", odometryTrust.pushing());
+        Logger.recordOutput("Drive/Trust/Skidding", odometryTrust.skidding());
+        Logger.recordOutput("Drive/Trust/SkidMetersPerSec", odometryTrust.skidMetersPerSec());
     }
 
     /** Snapshot of sticky faults, logged once on disable so a fault that cleared is still recorded. */
@@ -226,6 +288,7 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
         super.resetPose(pose);
         SwerveDriveState state = getState();
         rawOdometry.resetPosition(state.RawHeading, state.ModulePositions, pose);
+        odometryTrust.reset();
         headingResetCount++;
     }
 

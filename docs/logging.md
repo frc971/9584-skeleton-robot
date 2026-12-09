@@ -50,7 +50,7 @@ a log (with `--robot robot/2027.toml`), so renaming one has the same cost as the
 | Signal | Meaning |
 |---|---|
 | `Vision/Accepted` (bool[]) | whether each estimate in `Vision/Poses` was applied |
-| `Vision/RejectReasons` (string[]) | `ACCEPTED` or why not: `NO_TAGS`, `OFF_FIELD`, `HEADING_MISMATCH`, `SPINNING`, `TOO_FAR`, `AMBIGUOUS`, `LARGE_CORRECTION`, `FIELD_CENTER` (see `vision/RejectReason.java`) |
+| `Vision/RejectReasons` (string[]) | `ACCEPTED` or why not: `NO_TAGS`, `OFF_FIELD`, `HEADING_MISMATCH`, `SPINNING`, `TOO_FAR`, `AMBIGUOUS`, `LARGE_CORRECTION`, `FIELD_CENTER`, or the accepted-with-a-reason values `ACCEPTED_UNCERTAIN_ODOMETRY`, `ACCEPTED_RECOVERY` (see `vision/RejectReason.java`) |
 | `Vision/ResidualMeters`, `Vision/ResidualDegrees` | how far each estimate was from the fused pose when it arrived |
 | `Vision/EstimateCameras`, `CaptureTimestamps`, `Ambiguities` | which camera, when, and its worst single-tag ambiguity |
 | `Vision/AcceptedPoses` | only the applied estimates (handy in AdvantageScope) |
@@ -60,6 +60,8 @@ a log (with `--robot robot/2027.toml`), so renaming one has the same cost as the
 | `Vision/Rewind/SaveCount`, `Vision/Rewind/LastReason` | Limelight Rewind video saves (match end, or the Start button) |
 | `Vision/SnapshotCount`, `Vision/LastSnapshot` | still frames saved when an estimate was rejected for HEADING_MISMATCH, LARGE_CORRECTION, OFF_FIELD or FIELD_CENTER |
 | `Drive/OdometryPose` | wheels + gyro only, never corrected by vision |
+| `Drive/Trust/UncertaintyMeters`, `StateStdDevMeters`, `Pushing`, `Skidding`, `SkidMetersPerSec` | OdometryTrust: suspected odometry error since vision last corrected it, the state std dev given to the estimator, and whether a drive motor is at the slip limit or the modules disagree about velocity |
+| `Vision/OdometryUncertaintyMeters` | the same uncertainty as the vision filter saw it this loop |
 | `Drive/VisionCorrectionMeters` | distance between `Drive/Pose` and `Drive/OdometryPose`: how far vision has moved the pose overall |
 | `Drive/GyroYawDegrees` | raw Pigeon heading (unaffected by pose resets) |
 | `Drive/Input/TargetHeadingDegrees`, `Drive/Input/HeadingErrorDegrees` | the heading `TeleopDrive` is holding (field frame) and how far the robot is from it; both 0 at rest |

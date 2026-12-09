@@ -128,4 +128,70 @@ class VisionFilterTest {
         var d = filter.evaluate(estimate(3, 4, 40, 2, 2, 0), kRobot, 0, Double.NaN);
         assertEquals(10.0, d.residualDegrees(), 1e-6);
     }
+
+    // ---- recovery rules (added after mttd q68) ----
+
+    private static VisionMeasurement singleTagAt(double x, double y, double timestamp) {
+        return new VisionMeasurement("limelight-front", new Pose2d(x, y, Rotation2d.fromDegrees(30)),
+            timestamp, 1, 1.0, 0.0, 30.0, true);
+    }
+
+    /** q68 at 253.7 s: pose 18 m off after 35 s of pushing; the single-tag estimate was right. */
+    @Test
+    void singleTagBeyondTheCapIsAcceptedWhenOdometryUncertaintyCoversIt() {
+        var far = singleTagAt(11.0, 4.0, 1.0); // 8 m from kRobot
+        assertEquals(RejectReason.LARGE_CORRECTION,
+            filter.evaluate(far, kRobot, 0, Double.NaN, 0.0).reason());
+        assertEquals(RejectReason.LARGE_CORRECTION,
+            filter.evaluate(far, kRobot, 0, Double.NaN, 6.0).reason()); // 1.0 cap + 6.0 < 8
+        var d = filter.evaluate(far, kRobot, 0, Double.NaN, 7.5);
+        assertEquals(RejectReason.ACCEPTED_UNCERTAIN_ODOMETRY, d.reason());
+        assertTrue(d.accepted());
+    }
+
+    /** q68 253.69-253.77 s: three single-tag frames within 0.1 m of each other, 18 m from the pose. */
+    @Test
+    void threeAgreeingSingleTagEstimatesRecoverThePose() {
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.37, 3.81, 253.69), 0, Double.NaN));
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.27, 3.83, 253.73), 0, Double.NaN));
+        var d = filter.evaluate(singleTagAt(11.31, 3.81, 253.77), kRobot, 0, Double.NaN, 0.0);
+        assertEquals(RejectReason.ACCEPTED_RECOVERY, d.reason());
+        assertTrue(d.accepted());
+    }
+
+    @Test
+    void disagreeingSingleTagEstimatesDoNotRecover() {
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.0, 4.0, 1.00), 0, Double.NaN));
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(13.0, 4.0, 1.02), 0, Double.NaN));
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.0, 4.0, 1.04), 0, Double.NaN));
+        // A fourth that agrees with the first and third makes three agreeing: recovered.
+        assertEquals(RejectReason.ACCEPTED_RECOVERY, reason(singleTagAt(11.1, 4.0, 1.06), 0, Double.NaN));
+    }
+
+    @Test
+    void agreementOlderThanTheWindowDoesNotCount() {
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.0, 4.0, 1.0), 0, Double.NaN));
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.0, 4.0, 1.5), 0, Double.NaN));
+        // 1.4 s after the first: it has aged out, so only the second and this one remain.
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.0, 4.0, 2.4), 0, Double.NaN));
+        assertEquals(RejectReason.ACCEPTED_RECOVERY, reason(singleTagAt(11.0, 4.0, 2.45), 0, Double.NaN));
+    }
+
+    @Test
+    void recoveryRulesNeverApplyToEstimatesAnotherRuleRejected() {
+        // Field center three times in a row stays FIELD_CENTER: it never reaches the history.
+        for (int i = 0; i < 3; i++) {
+            var bad = new VisionMeasurement("limelight-front", new Pose2d(8.27, 4.03, Rotation2d.kZero),
+                1.0 + 0.02 * i, 1, 1.0, 0.0, 30.0, true);
+            assertEquals(RejectReason.FIELD_CENTER, filter.evaluate(bad, new Pose2d(), 0, Double.NaN, 50.0).reason());
+        }
+    }
+
+    @Test
+    void clearHistoryForgetsAgreement() {
+        reason(singleTagAt(11.0, 4.0, 1.00), 0, Double.NaN);
+        reason(singleTagAt(11.0, 4.0, 1.02), 0, Double.NaN);
+        filter.clearHistory();
+        assertEquals(RejectReason.LARGE_CORRECTION, reason(singleTagAt(11.0, 4.0, 1.04), 0, Double.NaN));
+    }
 }

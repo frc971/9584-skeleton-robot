@@ -61,6 +61,38 @@ It shows which pose jumps a rule would have prevented and how much good data it 
 thrown away. Add a test in `src/test/java/frc/robot/vision/VisionFilterTest.java` for any new rule,
 using a real case from a log where you have one (see `mttdFieldCenterBadSolveIsRejected`).
 
+## Recovering from a wrong pose (prototype, after mttd q68)
+
+q68 showed the failure the single-tag correction cap cannot handle: 35 s of pushing with the drive
+motors at their slip limit and no tag in view carried the odometry 14 m off the field. When a tag
+finally appeared it was a single tag 18 m from the pose, and the cap (1.0 m) would have thrown it
+away. Only 18 of that match's 112 estimates saw two tags, so "multi-tag can always recover" was
+not enough. Two things were added; neither has run on a real robot yet.
+
+**Slip-aware odometry trust** (`subsystems/drive/OdometryTrust`). Every loop the drivetrain adds the
+distance the wheels said it moved to a running "suspected error" whenever a drive motor is at the
+traction limit (`pushing`, 85% of the slip current) or the four modules disagree about the robot's
+velocity after removing rotation (`skidding`, 1.0 m/s). Normal driving adds 2% of distance. An
+accepted estimate shrinks it to what the Kalman update leaves. It is used two ways:
+
+- as the pose estimator's state standard deviation (`setStateStdDevs`), so after a long push the
+  next accepted estimate moves the pose almost all the way (gain ~0.98) instead of ~half;
+- by the filter: a single-tag estimate beyond the cap is accepted as `ACCEPTED_UNCERTAIN_ODOMETRY`
+  when the cap plus the suspected error covers the correction. A lone bad solve during that window
+  would be accepted too; the bet is that the pose is already known to be wrong by about that much.
+
+**Consecutive agreement** (`VisionFilter`, `ACCEPTED_RECOVERY`). A single-tag estimate beyond the
+cap is also accepted when the last three single-tag estimates within 1 s (this one included) lie
+within 0.3 m of each other. q68's recoveries delivered three agreeing frames within 0.1 s. A bad
+solve can repeat a pose too, so this is strong evidence, not proof; the heading check and the
+field-center rule still apply to each frame first.
+
+Logged: `Drive/Trust/UncertaintyMeters`, `StateStdDevMeters`, `Pushing`, `Skidding`,
+`SkidMetersPerSec`, and `Vision/OdometryUncertaintyMeters`. Test rule changes against real logs
+with the analyzer's `tools/localization_replay.py`, which replays the whole estimator (odometry
+rebuilt from the log, these rules, the Kalman gain) under the 2026 rules, the skeleton defaults and
+this prototype side by side.
+
 ## Gyro drift check
 
 MegaTag2 trusts the gyro completely, so a drifted gyro gives confident, wrong positions that no
