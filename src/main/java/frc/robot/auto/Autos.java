@@ -59,10 +59,7 @@ public class Autos {
     }
 
     /** The routines on the dashboard. "None" (do nothing) is always there and is the default. */
-    public static final List<AutoRoutine> AUTO_ROUTINES = List.of(
-        // Drives 1 m forward. A mobility check, and what ./gradlew simSmoke runs.
-        new AutoRoutine(false, "Example Forward 1m", List.of("Example Forward 1m"))
-    );
+    
 
     /** Path-following gains (translation, rotation, cross-track). 971's and 2026 9584's values. */
     private static final double kTranslationP = 5.0;
@@ -233,4 +230,8 @@ public class Autos {
         }
         loaded = true;
     }
+    public static final List<AutoRoutine> AUTO_ROUTINES = List.of(
+        // Drives 1 m forward. A mobility check, and what ./gradlew simSmoke runs.
+        new AutoRoutine(true, "auto", List.of("ShootPreload"))
+    );
 }
