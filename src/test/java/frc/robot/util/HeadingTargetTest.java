@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import edu.wpi.first.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 class HeadingTargetTest {
     private static final double kMaxLead = Math.toRadians(30);
@@ -22,7 +22,7 @@ class HeadingTargetTest {
     @Test
     void stickMovesTarget() {
         HeadingTarget target = new HeadingTarget(kMaxLead);
-        Rotation2d robot = Rotation2d.kZero;
+        Rotation2d robot = Rotation2d.ZERO;
         target.update(robot, 0.0, 0.02);
         assertEquals(Math.toDegrees(Math.PI * 0.02), target.update(robot, Math.PI, 0.02).getDegrees(), 1e-9);
     }
@@ -50,7 +50,7 @@ class HeadingTargetTest {
     void setIsNotLimitedAndClearForgets() {
         HeadingTarget target = new HeadingTarget(kMaxLead);
         target.set(Rotation2d.fromDegrees(90));
-        assertEquals(90.0, target.update(Rotation2d.kZero, 0.0, 0.02).getDegrees(), 1e-9);
+        assertEquals(90.0, target.update(Rotation2d.ZERO, 0.0, 0.02).getDegrees(), 1e-9);
         target.clear();
         assertTrue(target.get().isEmpty());
         assertEquals(-30.0, target.update(Rotation2d.fromDegrees(-30), 0.0, 0.02).getDegrees(), 1e-9);

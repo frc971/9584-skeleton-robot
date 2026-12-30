@@ -1,7 +1,7 @@
 package frc.robot.subsystems.drive;
 
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
 /**
  * How far the wheel odometry may have drifted since vision last corrected it, in meters.
@@ -90,7 +90,7 @@ public final class OdometryTrust {
      * @param omegaRadPerSec     robot yaw rate, counterclockwise positive
      * @param driveStatorAmps    each module's drive stator current, same order as {@code measured}
      */
-    public void update(double dtSeconds, SwerveModuleState[] measured, double omegaRadPerSec,
+    public void update(double dtSeconds, SwerveModuleVelocity[] measured, double omegaRadPerSec,
         double[] driveStatorAmps) {
         int n = Math.min(measured.length, moduleLocations.length);
         if (n == 0 || dtSeconds <= 0) {
@@ -103,8 +103,8 @@ public final class OdometryTrust {
         double meanX = 0.0;
         double meanY = 0.0;
         for (int i = 0; i < n; i++) {
-            SwerveModuleState s = measured[i];
-            double speed = s.speedMetersPerSecond;
+            SwerveModuleVelocity s = measured[i];
+            double speed = s.velocity;
             Translation2d r = moduleLocations[i];
             vx[i] = speed * s.angle.getCos() + omegaRadPerSec * r.getY();
             vy[i] = speed * s.angle.getSin() - omegaRadPerSec * r.getX();

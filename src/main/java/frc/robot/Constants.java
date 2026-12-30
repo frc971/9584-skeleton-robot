@@ -1,17 +1,16 @@
 package frc.robot;
 
-import static edu.wpi.first.units.Units.Degrees;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
+import static org.wpilib.units.Units.Degrees;
+import static org.wpilib.units.Units.RotationsPerSecond;
 
 import java.util.List;
 
-import edu.wpi.first.apriltag.AprilTagFieldLayout;
-import edu.wpi.first.apriltag.AprilTagFields;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.geometry.Transform3d;
-import edu.wpi.first.units.measure.Angle;
-import edu.wpi.first.units.measure.AngularVelocity;
-import edu.wpi.first.units.measure.LinearVelocity;
+import org.wpilib.fields.Fields;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.AngularVelocity;
+import org.wpilib.units.measure.LinearVelocity;
 import frc.robot.generated.TunerConstants;
 
 /**
@@ -62,8 +61,7 @@ public final class Constants {
          * follows the new game with a WPILib update and nothing else. Field size for the vision
          * filter comes from here too, never from a hard-coded number.
          */
-        public static final AprilTagFieldLayout kTagLayout =
-            AprilTagFieldLayout.loadField(AprilTagFields.kDefaultField);
+        public static final org.wpilib.fields.Field kTagLayout = Fields.DEFAULT_FIELD.loadField();
     }
 
     public static final class VisionConstants {

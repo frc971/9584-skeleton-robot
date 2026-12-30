@@ -1,7 +1,7 @@
 package frc.robot.util;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.math.geometry.Translation2d;
 
 /**
  * Turns raw stick values (-1 to 1) into drive commands (-1 to 1).
@@ -21,7 +21,7 @@ public final class StickShaping {
 
     /** Shapes one axis. */
     public static double shape(double stick, double deadband, double linearBlend) {
-        double x = MathUtil.applyDeadband(MathUtil.clamp(stick, -1.0, 1.0), deadband);
+        double x = MathUtil.applyDeadband(Math.clamp(stick, -1.0, 1.0), deadband);
         return linearBlend * x + (1.0 - linearBlend) * x * x * x;
     }
 
@@ -33,7 +33,7 @@ public final class StickShaping {
     public static Translation2d shape(Translation2d stick, double deadband, double linearBlend) {
         double length = stick.getNorm();
         if (length == 0.0) {
-            return Translation2d.kZero;
+            return Translation2d.ZERO;
         }
         return stick.times(shape(Math.min(length, 1.0), deadband, linearBlend) / length);
     }

@@ -12,9 +12,9 @@ import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.MagnetHealthValue;
 import com.ctre.phoenix6.swerve.SwerveModule;
 
-import edu.wpi.first.math.kinematics.SwerveModuleState;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
 
 /**
  * Logs the health of every swerve module so a drivetrain problem can be traced to one part.
@@ -104,9 +104,9 @@ public class SwerveModuleDiagnostics {
             driveLabel = name + " drive motor (CAN " + drive.getDeviceID() + ")";
             steerLabel = name + " steer motor (CAN " + steer.getDeviceID() + ")";
             encoderLabel = name + " CANcoder (CAN " + encoder.getDeviceID() + ")";
-            driveAlert = new Alert(driveLabel, AlertType.kError);
-            steerAlert = new Alert(steerLabel, AlertType.kError);
-            encoderAlert = new Alert(encoderLabel, AlertType.kError);
+            driveAlert = new Alert(name + "/drive", driveLabel, Level.HIGH);
+            steerAlert = new Alert(name + "/steer", steerLabel, Level.HIGH);
+            encoderAlert = new Alert(name + "/encoder", encoderLabel, Level.HIGH);
         }
 
         /** The faults on a TalonFX that matter for a swerve module. */
@@ -146,12 +146,12 @@ public class SwerveModuleDiagnostics {
             String prefix = kLogPrefix + name + "/";
 
             // What the module was told to do versus what it actually did.
-            SwerveModuleState target = module.getTargetState();
-            SwerveModuleState measured = module.getCurrentState();
+            SwerveModuleVelocity target = module.getTargetVelocity();
+            SwerveModuleVelocity measured = module.getCurrentVelocity();
             Logger.recordOutput(prefix + "TargetAngleDegrees", target.angle.getDegrees());
             Logger.recordOutput(prefix + "MeasuredAngleDegrees", measured.angle.getDegrees());
-            Logger.recordOutput(prefix + "TargetSpeedMetersPerSec", target.speedMetersPerSecond);
-            Logger.recordOutput(prefix + "MeasuredSpeedMetersPerSec", measured.speedMetersPerSecond);
+            Logger.recordOutput(prefix + "TargetSpeedMetersPerSec", target.velocity);
+            Logger.recordOutput(prefix + "MeasuredSpeedMetersPerSec", measured.velocity);
 
             // Drive motor
             Logger.recordOutput(prefix + "Drive/SupplyCurrentAmps", driveSupplyCurrent.getValueAsDouble());

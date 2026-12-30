@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 /** Every rule in VisionFilter, plus the real 2026 failure it exists for. */
 class VisionFilterTest {
@@ -70,8 +70,8 @@ class VisionFilterTest {
      */
     @Test
     void fieldCenterBadSolveIsRejectedEvenWhenRobotFacesZero() {
-        Pose2d facingZero = new Pose2d(3.0, 2.5, Rotation2d.kZero);
-        var bad = new VisionMeasurement("ll", new Pose2d(8.27, 4.03, Rotation2d.kZero), 10, 2, 3.0, 0, 30, true);
+        Pose2d facingZero = new Pose2d(3.0, 2.5, Rotation2d.ZERO);
+        var bad = new VisionMeasurement("ll", new Pose2d(8.27, 4.03, Rotation2d.ZERO), 10, 2, 3.0, 0, 30, true);
         assertEquals(RejectReason.FIELD_CENTER, filter.evaluate(bad, facingZero, 0, Double.NaN).reason());
     }
 
@@ -181,7 +181,7 @@ class VisionFilterTest {
     void recoveryRulesNeverApplyToEstimatesAnotherRuleRejected() {
         // Field center three times in a row stays FIELD_CENTER: it never reaches the history.
         for (int i = 0; i < 3; i++) {
-            var bad = new VisionMeasurement("limelight-front", new Pose2d(8.27, 4.03, Rotation2d.kZero),
+            var bad = new VisionMeasurement("limelight-front", new Pose2d(8.27, 4.03, Rotation2d.ZERO),
                 1.0 + 0.02 * i, 1, 1.0, 0.0, 30.0, true);
             assertEquals(RejectReason.FIELD_CENTER, filter.evaluate(bad, new Pose2d(), 0, Double.NaN, 50.0).reason());
         }

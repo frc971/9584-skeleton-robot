@@ -15,8 +15,8 @@ import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
 
 /**
  * Team 9584's swerve settings that differ from what Tuner X generates.
@@ -88,7 +88,7 @@ public final class SwerveConfigOverrides {
     private final SwerveModule<TalonFX, TalonFX, CANcoder>[] modules;
     /** One entry per motor (drive, steer, drive, steer, ...); null means that motor checked out. */
     private final String[] mismatches;
-    private final Alert configAlert = new Alert("", AlertType.kError);
+    private final Alert configAlert = new Alert("SwerveConfig", "", Level.HIGH);
     private int tick = 0;
     private int nextMotor = 0;
     private boolean fullPassDone = false;

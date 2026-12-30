@@ -1,7 +1,7 @@
 # What the robot logs, and the contract with the log analyzer
 
-Logs are AdvantageKit `.wpilog` files, one per robot power-on, written to the roboRIO's USB stick
-(`/media/sda1/`). During an FMS match AdvantageKit renames the file with the event and match, for
+Logs are AdvantageKit `.wpilog` files, one per robot power-on, written to the Systemcore's USB stick
+(`/U/logs/`). During an FMS match AdvantageKit renames the file with the event and match, for
 example `akit_26-11-08_18-23-38_mttd_q68.wpilog`. Open them in AdvantageScope, or run the
 [9584-log-analyzer](https://github.com/frc971/9584-log-analyzer) on them.
 
@@ -22,7 +22,8 @@ python3 ../9584-log-analyzer/tools/match_report.py logs/<newest>.wpilog --robot 
 
 Expected in a sim log: a **PROBLEM** that the swerve config check never passed, and config read
 timeouts. Simulated motors do not answer config reads; a real robot does. Everything else should
-come back clean.
+come back clean, except for what the analyzer cannot read in 2027 logs yet
+([porting-2027.md](porting-2027.md)).
 
 All `Drive/...` and `Vision/...` names below are under `/RealOutputs/`.
 
@@ -57,7 +58,7 @@ a log (with `--robot robot/2027.toml`), so renaming one has the same cost as the
 | `Vision/ReasonCounts/<REASON>` | running total per reason; **authoritative** for counts (see the note below) |
 | `Vision/Cameras/<name>/Connected`, `Fps`, `CpuTempC`, `CpuUsage`, `RamPercent`, `Pipeline` | camera health (Connected = its heartbeat is advancing) |
 | `Vision/Cameras/<name>/MegaTag1HeadingErrorDeg`, `Vision/GyroDriftDegrees` | while disabled: gyro vs the heading the tags give (MegaTag2 cannot see gyro drift) |
-| `Vision/Rewind/SaveCount`, `Vision/Rewind/LastReason` | Limelight Rewind video saves (match end, or the Start button) |
+| `Vision/Rewind/SaveCount`, `Vision/Rewind/LastReason` | Limelight Rewind video saves (match end, or the Menu button) |
 | `Vision/SnapshotCount`, `Vision/LastSnapshot` | still frames saved when an estimate was rejected for HEADING_MISMATCH, LARGE_CORRECTION, OFF_FIELD or FIELD_CENTER |
 | `Drive/OdometryPose` | wheels + gyro only, never corrected by vision |
 | `Drive/Trust/UncertaintyMeters`, `StateStdDevMeters`, `Pushing`, `Skidding`, `SkidMetersPerSec` | OdometryTrust: suspected odometry error since vision last corrected it, the state std dev given to the estimator, and whether a drive motor is at the slip limit or the modules disagree about velocity |

@@ -18,23 +18,23 @@ The robot writes two kinds of log:
 
 | Log | What it holds | Where it goes |
 |---|---|---|
-| `.wpilog` (AdvantageKit) | Everything the robot code chose to record. This is the one this guide is about. | The USB stick in the roboRIO |
-| `.hoot` (CTRE) | Every signal from every motor and sensor on the CAN bus. Very detailed, less friendly. | The USB stick, or the roboRIO if there is no stick |
+| `.wpilog` (AdvantageKit) | Everything the robot code chose to record. This is the one this guide is about. | The USB stick in the Systemcore |
+| `.hoot` (CTRE) | Every signal from every motor and sensor on the CAN bus. Very detailed, less friendly. | The USB stick, or the Systemcore if there is no stick |
 
-**The `.wpilog` is only written if a USB stick is in the roboRIO.** We do not write it to the
-roboRIO's own storage on purpose: that disk is small and would fill up over a few practices.
+**The `.wpilog` is only written if a USB stick is in the Systemcore.** We do not write it to the
+Systemcore's own storage on purpose: that disk is small and would fill up over a few practices.
 If no stick is in, the dashboard shows a red alert saying no log is being recorded. Check for
 that alert at the start of every practice. A session without a log cannot be investigated later.
 
 ## 2. Getting the log onto a laptop
 
-Disable the robot, pull the USB stick out of the roboRIO, and plug it into the laptop. The
-`.wpilog` files are at the top level of the stick.
+Disable the robot, pull the USB stick out of the Systemcore, and plug it into the laptop. The
+`.wpilog` files are in the stick's `logs` folder.
 
 If you would rather not pull the stick, connect the laptop to the robot (USB cable to the
-roboRIO, or the practice radio), open AdvantageScope, choose **File > Download Logs**, and
-enter the robot address (`10.95.84.2`). AdvantageScope's default roboRIO log folder is the
-USB stick, so no settings change is needed.
+Systemcore, or the practice radio), open AdvantageScope, choose **File > Download Logs**, and
+enter the robot address (`10.95.84.2`). The log folder is `/U/logs`; if the list is empty,
+check that folder in AdvantageScope's settings.
 
 Log files are named by date and time, so the newest one is the one from the session you just
 ran. Rename it to something useful before you forget, like
@@ -82,7 +82,7 @@ Outside the module folders:
 | `Drive/Input/State` | What the drive command was doing: `IDLING` (sticks centered, robot stopped), `DRIVING_WITH_MANUAL_ROTATION` (the rotation stick is turning the robot), or `DRIVING_WITH_LOCKED_HEADING` (driving with the rotation stick centered, holding the heading) |
 | `Drive/Input/TargetHeadingDegrees`, `HeadingErrorDegrees` | The heading the code is trying to face, and how far off the robot is. A large error that does not shrink means the robot is being pushed or the heading gains need tuning |
 | `DriverStation/Joystick0/...` | The raw Xbox controller axes and buttons, before the code touches them |
-| `BatteryVoltage` | Battery voltage. Below about 7 V the roboRIO browns out and motors cut out |
+| `BatteryVoltage` | Battery voltage. Below about 7 V the Systemcore browns out and motors cut out |
 | `Power/TotalCurrent` | Total current from the battery |
 | `CAN/BusOffCount`, `CAN/ReceiveErrorCount` | CAN bus wiring health. Should stay at 0 |
 

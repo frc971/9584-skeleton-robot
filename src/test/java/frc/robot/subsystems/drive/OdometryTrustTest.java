@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
 /** OdometryTrust against the situations in the 2026 mttd logs. */
 class OdometryTrustTest {
@@ -22,10 +22,10 @@ class OdometryTrustTest {
 
     private final OdometryTrust trust = new OdometryTrust(OdometryTrust.Config.defaults(kSlipAmps), kLocations);
 
-    private static SwerveModuleState[] allForward(double speed) {
-        SwerveModuleState[] s = new SwerveModuleState[4];
+    private static SwerveModuleVelocity[] allForward(double speed) {
+        SwerveModuleVelocity[] s = new SwerveModuleVelocity[4];
         for (int i = 0; i < 4; i++) {
-            s[i] = new SwerveModuleState(speed, Rotation2d.kZero);
+            s[i] = new SwerveModuleVelocity(speed, Rotation2d.ZERO);
         }
         return s;
     }
@@ -73,8 +73,8 @@ class OdometryTrustTest {
 
     @Test
     void oneModuleSpinningAloneIsASkid() {
-        SwerveModuleState[] s = allForward(0.0);
-        s[2] = new SwerveModuleState(2.0, Rotation2d.kZero);
+        SwerveModuleVelocity[] s = allForward(0.0);
+        s[2] = new SwerveModuleVelocity(2.0, Rotation2d.ZERO);
         trust.update(kDt, s, 0.0, amps(20.0));
         assertTrue(trust.skidding());
         assertEquals(1.5, trust.skidMetersPerSec(), 1e-9); // 2.0 minus the 0.5 mean
@@ -84,11 +84,11 @@ class OdometryTrustTest {
     void rotatingInPlaceIsNotASkid() {
         // Each wheel moves tangentially at omega * |r|; after removing rotation they all agree on 0.
         double omega = 2.0;
-        SwerveModuleState[] s = new SwerveModuleState[4];
+        SwerveModuleVelocity[] s = new SwerveModuleVelocity[4];
         for (int i = 0; i < 4; i++) {
             Translation2d r = kLocations[i];
             Translation2d v = new Translation2d(-omega * r.getY(), omega * r.getX());
-            s[i] = new SwerveModuleState(v.getNorm(), v.getAngle());
+            s[i] = new SwerveModuleVelocity(v.getNorm(), v.getAngle().orElse(Rotation2d.ZERO));
         }
         trust.update(kDt, s, omega, amps(20.0));
         assertFalse(trust.skidding());

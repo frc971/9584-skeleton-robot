@@ -8,17 +8,21 @@ import org.littletonrobotics.junction.Logger;
 
 import com.ctre.phoenix6.swerve.SwerveRequest;
 
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import frc.robot.lib.BLine.FlippingUtil;
-import frc.robot.lib.BLine.FollowPath;
-import frc.robot.lib.BLine.Path;
+import bline.commands.FollowPathV2;
+import bline.field.FlippingUtil;
+import bline.following.DriveType;
+import bline.path.Path;
+
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.tunable.Selectable;
+import org.wpilib.tunable.Tunables;
 import frc.robot.subsystems.drive.Drivetrain;
 
 /**
@@ -86,14 +90,13 @@ public class Autos {
      * {@code lib_key} the season's paths use. An unregistered key does nothing.
      */
     public static void registerEvent(String key, Command command) {
-        FollowPath.registerEventTrigger(key, command);
+        FollowPathV2.registerEventTrigger(key, command);
     }
 
     private final Drivetrain drivetrain;
-    private final SwerveRequest.ApplyRobotSpeeds applyRobotSpeeds = new SwerveRequest.ApplyRobotSpeeds();
-    private final SendableChooser<AutoOption> chooser = new SendableChooser<>();
-    private final FollowPath.Builder firstPathBuilder;
-    private final FollowPath.Builder nextPathBuilder;
+    private final SwerveRequest.ApplyRobotVelocity applyRobotVelocity = new SwerveRequest.ApplyRobotVelocity();
+    private final Selectable<AutoOption> chooser = new Selectable<>();
+    private final FollowPathV2.Builder pathBuilder;
 
     private AutoOption loadedOption = null;
     private boolean loaded = false;
@@ -104,44 +107,41 @@ public class Autos {
         this.drivetrain = drivetrain;
         routeBLineLogging();
 
-        chooser.setDefaultOption("None", null);
+        chooser.addDefault("None", null);
         for (AutoRoutine routine : AUTO_ROUTINES) {
             AutoOption normal = new AutoOption(routine, false);
-            chooser.addOption(normal.toString(), normal);
+            chooser.add(normal.toString(), normal);
             if (routine.canMirror()) {
                 AutoOption mirrored = new AutoOption(routine, true);
-                chooser.addOption(mirrored.toString(), mirrored);
+                chooser.add(mirrored.toString(), mirrored);
             }
         }
-        SmartDashboard.putData("Auto Mode", chooser);
+        Tunables.publish("Auto Mode", chooser);
 
-        firstPathBuilder = newPathBuilder(drivetrain).withPoseReset(drivetrain::resetPose);
-        nextPathBuilder = newPathBuilder(drivetrain);
+        pathBuilder = newPathBuilder(drivetrain);
     }
 
-    private FollowPath.Builder newPathBuilder(Drivetrain drivetrain) {
-        // CTRE's state.Speeds and ApplyRobotSpeeds are both robot-relative, which is what BLine expects.
-        return new FollowPath.Builder(
+    private FollowPathV2.Builder newPathBuilder(Drivetrain drivetrain) {
+        // CTRE's state.Velocity and ApplyRobotVelocity are both robot-relative, which is what BLine expects.
+        return new FollowPathV2.Builder(
+                DriveType.SWERVE,
                 drivetrain,
                 () -> drivetrain.getState().Pose,
-                () -> drivetrain.getState().Speeds,
-                speeds -> drivetrain.setControl(applyRobotSpeeds.withSpeeds(speeds)),
+                drivetrain::resetPose,
+                () -> drivetrain.getState().Velocity,
+                speeds -> drivetrain.setControl(applyRobotVelocity.withVelocity(speeds)),
                 new PIDController(kTranslationP, 0.0, 0.0),
                 new PIDController(kRotationP, 0.0, 0.0),
                 new PIDController(kCrossTrackP, 0.0, 0.0))
-            .withShouldMirror(() -> {
-                AutoOption selected = chooser.getSelected();
-                return selected != null && selected.mirrored;
-            })
             .withDefaultShouldFlip();
     }
 
     /** BLine reports through plain callbacks; send them into the AdvantageKit log. */
     private static void routeBLineLogging() {
-        FollowPath.setDoubleLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
-        FollowPath.setBooleanLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
-        FollowPath.setPoseLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
-        FollowPath.setTranslationListLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
+        FollowPathV2.setDoubleLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
+        FollowPathV2.setBooleanLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
+        FollowPathV2.setPoseLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
+        FollowPathV2.setTranslationListLoggingConsumer(p -> Logger.recordOutput("Auto/" + p.getFirst(), p.getSecond()));
     }
 
     /**
@@ -162,26 +162,24 @@ public class Autos {
      * The command for the selected routine; {@code Commands.none()} for "None".
      *
      * <p>The routine ends by actively holding zero speed until auto is over, instead of handing the
-     * drivetrain back to the idle drive command. BLine v0.8.4 finishes a path as soon as the robot
-     * is within the end tolerance, whether or not it is still moving (its isFinished has a "TODO add
-     * final velocity tolerance"), so something has to stop the robot.
-     *
-     * <p>Measured in simulation and NOT yet on a robot: the example 1 m path ends ~0.35 m past its
-     * end point. BLine's speed command ramps down correctly; the simulated drivetrain lags the
-     * command by ~0.1 s, so it arrives at ~2.5 m/s. Check overshoot on the real robot (compare
-     * Drive/Pose with the path's end in AdvantageScope) before tuning gains: tuning against the
-     * simulator's drive lag would fit the simulator, not the robot.
+     * drivetrain back to the default drive command. BLine 2027 commands zero speed once the robot is
+     * within the end tolerance, but does not wait for it to actually stop, so something has to keep
+     * holding it still.
      */
     public Command getAutonomousCommand() {
         load();
         if (loadedPaths.isEmpty()) {
             return Commands.none();
         }
+        boolean mirrored = loadedOption.mirrored;
         Command paths = Commands.sequence(
             IntStream.range(0, loadedPaths.size())
-                .mapToObj(i -> (i == 0 ? firstPathBuilder : nextPathBuilder).build(loadedPaths.get(i)))
+                .mapToObj(i -> {
+                    FollowPathV2 path = pathBuilder.build(loadedPaths.get(i)).withShouldMirror(() -> mirrored);
+                    return i == 0 ? path.withPoseReset() : path;
+                })
                 .toArray(Command[]::new));
-        Command stop = drivetrain.applyRequest(() -> applyRobotSpeeds.withSpeeds(new ChassisSpeeds()));
+        Command stop = drivetrain.applyRequest(() -> applyRobotVelocity.withVelocity(new ChassisVelocities()));
         return paths.andThen(stop).withName("Auto: " + selectedName());
     }
 
@@ -196,7 +194,7 @@ public class Autos {
         if (loadedStartPose == null) {
             return null;
         }
-        boolean red = DriverStation.getAlliance().orElse(DriverStation.Alliance.Blue) == DriverStation.Alliance.Red;
+        boolean red = MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED;
         return red ? FlippingUtil.flipFieldPose(loadedStartPose) : loadedStartPose;
     }
 
@@ -217,7 +215,7 @@ public class Autos {
             loadedPaths = selected.routine.pathNames().stream().map(Path::new).toList();
         } catch (RuntimeException e) {
             // A missing or broken path file: report it instead of crashing robot code at enable.
-            DriverStation.reportError("Auto '" + selected + "' could not load its paths: " + e.getMessage(), false);
+            DriverStationErrors.reportError("Auto '" + selected + "' could not load its paths: " + e.getMessage(), false);
             loadedPaths = Collections.emptyList();
             return;
         }
@@ -232,6 +230,7 @@ public class Autos {
     }
     public static final List<AutoRoutine> AUTO_ROUTINES = List.of(
         // Drives 1 m forward. A mobility check, and what ./gradlew simSmoke runs.
+        new AutoRoutine(true, "Example Forward 1m", List.of("Example Forward 1m")),
         new AutoRoutine(true, "auto", List.of("ShootPreload"))
     );
 }

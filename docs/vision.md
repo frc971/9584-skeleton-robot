@@ -126,6 +126,6 @@ Limelight's docs describe both `.rwnd` and `.avi`.
 
 ## Simulation
 
-There is no Limelight in simulation. `./gradlew simSmoke` publishes fake Limelight data on the
-real NetworkTables keys (with the 2026 field-center bad solve mixed in), so the whole path runs.
+There is no Limelight in simulation. `./gradlew simSmoke` publishes fake Limelight frames on the
+real NetworkTables topic (with the 2026 field-center bad solve mixed in), so the whole path runs.
 See docs/logging.md.

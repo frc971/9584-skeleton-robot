@@ -1,7 +1,6 @@
 package frc.robot.subsystems.drive;
 
-import static edu.wpi.first.units.Units.Degrees;
-import static edu.wpi.first.units.Units.Seconds;
+import static org.wpilib.units.Units.Degrees;
 
 import org.littletonrobotics.junction.Logger;
 
@@ -12,49 +11,48 @@ import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 
-import edu.wpi.first.math.Matrix;
-import edu.wpi.first.math.VecBuilder;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Pose3d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.kinematics.SwerveDriveOdometry;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
-import edu.wpi.first.units.measure.Angle;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
-import frc.robot.generated.TunerConstants;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.linalg.VecBuilder;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.kinematics.SwerveDriveOdometry;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
+import org.wpilib.command2.Command;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
-import frc.robot.subsystems.drive.sim.MapleSimSwerveDrivetrain;
-import frc.robot.subsystems.drive.sim.SimSwerveConstants;
 import frc.robot.vision.Vision;
 
 /**
  * The team's drivetrain: Tuner X's generated {@link CommandSwerveDrivetrain} plus 9584's overrides,
- * diagnostics, logging and maple-sim physics.
+ * diagnostics and logging. Simulation is CTRE's own swerve model, run by the generated class;
+ * maple-sim is switched off until it supports WPILib 2027 (docs/porting-2027.md).
  *
  * <p>{@code generated/TunerConstants.java} and {@code subsystems/CommandSwerveDrivetrain.java} are
  * Tuner X output and are never edited. Each season, generate a new project in Tuner X, copy those
- * two files (and {@code Telemetry.java}) over the old ones, and read the diff to see what CTRE
+ * two files (and {@code SwerveTelemetry.java}) over the old ones, and read the diff to see what CTRE
  * changed. Everything the team adds lives here, so nothing is lost when they are replaced.
  *
  * <p>Things the generated class already does, so they are not repeated here: alliance operator
- * perspective, SysId routines, and converting vision timestamps from the FPGA clock to Phoenix's
- * clock in {@code addVisionMeasurement} (re-check that conversion first when porting to 2027; see
- * docs/porting-2027.md).
+ * perspective, device alerts and SysId routines.
+ *
+ * <p>Vision timestamps are passed to Phoenix unconverted: on Systemcore, NetworkTables, WPILib's
+ * Timer and Phoenix all use the same monotonic clock. (2026 had to convert from the FPGA clock.)
  *
  * <p>Logged signals (all under /RealOutputs/Drive/) are listed in docs/logging.md and explained for
  * students in docs/drivetrain-log-guide.md.
  */
 public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEstimator {
     /**
-     * maple-sim's step size. It is stepped by the generated class's simulation thread, which runs
-     * every 4 ms (CommandSwerveDrivetrain.kSimLoopPeriod); keep the two equal.
+     * Where the simulated robot starts: open floor on the blue side, facing red, and the start of
+     * the "Example Forward 1m" path.
      */
-    private static final double kSimLoopPeriod = 0.004;
+    private static final Pose2d kSimStartPose = new Pose2d(2.0, 2.5, Rotation2d.ZERO);
     private static final double kBumpTiltThresholdDegrees = 5.0;
     private static final double kOdometryUpdateFrequencyHz = 100.0;
     private static final double kTelemetryUpdateFrequencyHz = 20.0;
@@ -87,21 +85,12 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
     private double lastTrustUpdateSec = Double.NaN;
     private double appliedStateStdDev = Double.NaN;
 
-    /**
-     * Set once the physics model exists. The generated class starts its simulation thread inside its
-     * constructor, before this field is assigned, so {@link #updateSimState} must handle null.
-     */
-    private volatile MapleSimSwerveDrivetrain mapleSim = null;
-
     /** Counts pose and heading resets; see {@link #headingResetCount()}. */
     private int headingResetCount = 0;
 
     public Drivetrain(SwerveDrivetrainConstants drivetrainConstants, SwerveModuleConstants<?, ?, ?>... modules) {
-        // regulate...: in simulation only, strips the real robot's encoder offsets and inversions.
-        // Without it every simulated wheel points somewhere arbitrary and they fight each other.
-        // It does nothing on a real robot.
         super(drivetrainConstants, kOdometryUpdateFrequencyHz,
-            SwerveConfigOverrides.apply(MapleSimSwerveDrivetrain.regulateModuleConstantsForSimulation(modules)));
+            SwerveConfigOverrides.apply(modules));
 
         pitchSignal = getPigeon2().getPitch();
         rollSignal = getPigeon2().getRoll();
@@ -117,7 +106,7 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
             OdometryTrust.Config.defaults(SwerveConfigOverrides.kDriveSlipCurrentAmps), getModuleLocations());
 
         if (Utils.isSimulation()) {
-            startMapleSim();
+            resetPose(kSimStartPose);
         }
     }
 
@@ -145,9 +134,17 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
         return getState().Pose;
     }
 
+    /**
+     * Wheels and gyro only, no vision. In simulation this is the robot's true position, because
+     * CTRE's model has no wheel slip.
+     */
+    public Pose2d odometryPose() {
+        return rawOdometry.getPose();
+    }
+
     @Override
     public double yawRateRadPerSec() {
-        return getState().Speeds.omegaRadiansPerSecond;
+        return getState().Velocity.omega;
     }
 
     @Override
@@ -155,7 +152,7 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
         return odometryTrust.uncertaintyMeters();
     }
 
-    /** The generated class converts the timestamp; this also tells OdometryTrust a correction landed. */
+    /** Also tells OdometryTrust that a correction landed. */
     @Override
     public void addVisionMeasurement(Pose2d visionRobotPoseMeters, double timestampSeconds,
         Matrix<N3, N1> visionMeasurementStdDevs) {
@@ -177,15 +174,7 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
         SwerveDriveState state = getState();
         Pose2d odometryPose = rawOdometry.update(state.RawHeading, state.ModulePositions);
 
-        MapleSimSwerveDrivetrain sim = mapleSim;
-        if (sim != null) {
-            // In simulation the physics model is the truth; keep the estimator on it.
-            Pose2d simPose = sim.mapleSimDrive.getSimulatedDriveTrainPose();
-            super.resetPose(simPose);
-            Logger.recordOutput("Drive/Pose", simPose);
-        } else {
-            Logger.recordOutput("Drive/Pose", state.Pose);
-        }
+        Logger.recordOutput("Drive/Pose", state.Pose);
         Logger.recordOutput("Drive/OdometryPose", odometryPose);
         Logger.recordOutput("Drive/VisionCorrectionMeters",
             state.Pose.getTranslation().getDistance(odometryPose.getTranslation()));
@@ -203,15 +192,15 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
 
         moduleDiagnostics.logPeriodic();
         updateOdometryTrust(state);
-        if (DriverStation.isDisabled()) {
+        if (RobotState.isDisabled()) {
             // Reads configs back over CAN, so only while disabled to avoid blocking the drive loop.
             configOverrides.verifyPeriodic();
         }
 
         Logger.recordOutput("BatteryVoltage", RobotController.getBatteryVoltage());
         Logger.recordOutput("Drive/TargetStates", state.ModuleTargets);
-        Logger.recordOutput("Drive/MeasuredStates", state.ModuleStates);
-        Logger.recordOutput("Drive/MeasuredSpeeds", state.Speeds);
+        Logger.recordOutput("Drive/MeasuredStates", state.ModuleVelocities);
+        Logger.recordOutput("Drive/MeasuredSpeeds", state.Velocity);
     }
 
     /**
@@ -220,10 +209,10 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
      * nearly all the way instead of the usual fraction. Logged under Drive/Trust/.
      */
     private void updateOdometryTrust(SwerveDriveState state) {
-        double now = Timer.getFPGATimestamp();
+        double now = Timer.getTimestamp();
         double dt = Double.isNaN(lastTrustUpdateSec) ? 0.02 : now - lastTrustUpdateSec;
         lastTrustUpdateSec = now;
-        odometryTrust.update(dt, state.ModuleStates, state.Speeds.omegaRadiansPerSecond,
+        odometryTrust.update(dt, state.ModuleVelocities, state.Velocity.omega,
             moduleDiagnostics.driveStatorCurrentsAmps());
 
         double sd = odometryTrust.stateStdDevMeters();
@@ -279,12 +268,6 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
 
     @Override
     public void resetPose(Pose2d pose) {
-        MapleSimSwerveDrivetrain sim = mapleSim;
-        if (sim != null) {
-            sim.mapleSimDrive.setSimulationWorldPose(pose);
-            // Push one sim update instead of blocking the main loop
-            sim.update();
-        }
         super.resetPose(pose);
         SwerveDriveState state = getState();
         rawOdometry.resetPosition(state.RawHeading, state.ModulePositions, pose);
@@ -308,46 +291,5 @@ public class Drivetrain extends CommandSwerveDrivetrain implements Vision.PoseEs
     public void seedFieldCentric(Rotation2d rotation) {
         super.seedFieldCentric(rotation);
         headingResetCount++;
-    }
-
-    // ---- simulation ----
-
-    /**
-     * Called by the generated class's simulation thread every 4 ms. CTRE's version runs its own
-     * simple model; this runs maple-sim instead, which also models collisions with the field.
-     * Overriding it is what lets the generated file stay unedited.
-     */
-    @Override
-    public void updateSimState(double dtSeconds, double supplyVoltage) {
-        MapleSimSwerveDrivetrain sim = mapleSim;
-        if (sim != null) {
-            sim.update();
-        }
-    }
-
-    private void startMapleSim() {
-        MapleSimSwerveDrivetrain sim = new MapleSimSwerveDrivetrain(
-            Seconds.of(kSimLoopPeriod),
-            SimSwerveConstants.ROBOT_MASS,
-            SimSwerveConstants.BUMPER_LENGTH_X,
-            SimSwerveConstants.BUMPER_LENGTH_Y,
-            SimSwerveConstants.DRIVE_MOTOR_WHEEL,
-            SimSwerveConstants.STEER_MOTOR_WHEEL,
-            SimSwerveConstants.WHEEL_COF,
-            getModuleLocations(),
-            getPigeon2(),
-            getModules(),
-            TunerConstants.FrontLeft,
-            TunerConstants.FrontRight,
-            TunerConstants.BackLeft,
-            TunerConstants.BackRight);
-
-        // Start the sim robot in open floor on the blue side, facing red. maple-sim models the
-        // season's field structures (2026: the tower at the middle of the alliance wall, the hub
-        // at x~4.6), so a robot started next to one just pushes against it. Re-check every season.
-        Pose2d initialSimPose = new Pose2d(2.0, 2.5, Rotation2d.kZero);
-        sim.mapleSimDrive.setSimulationWorldPose(initialSimPose);
-        mapleSim = sim;
-        resetPose(initialSimPose);
     }
 }

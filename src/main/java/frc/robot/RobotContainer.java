@@ -1,13 +1,13 @@
 package frc.robot;
 
-import static edu.wpi.first.units.Units.MetersPerSecond;
+import static org.wpilib.units.Units.MetersPerSecond;
 
 import java.util.List;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.button.CommandXboxController;
 import frc.robot.Constants.Driving;
 import frc.robot.Constants.Field;
 import frc.robot.Constants.VisionConstants;
@@ -27,7 +27,7 @@ import frc.robot.vision.VisionStdDevs;
  * <p>This skeleton has the parts that carry over every season (drivetrain, vision, driving,
  * autos). Add the season's mechanisms under subsystems/, bind them in {@link #configureBindings()},
  * and register the events your BLine paths trigger in {@link #registerAutoEvents()}. Buttons already
- * used: back (re-zero field-centric), right stick click (lock wheels), start (save Limelight Rewind
+ * used: view (re-zero field-centric), right stick click (lock wheels), menu (save Limelight Rewind
  * video).
  */
 public class RobotContainer {
@@ -37,11 +37,18 @@ public class RobotContainer {
         TunerConstants.FrontLeft, TunerConstants.FrontRight, TunerConstants.BackLeft, TunerConstants.BackRight);
     private final Vision vision;
     private final Autos autos;
-    private final Telemetry telemetry = new Telemetry(Driving.kMaxSpeed.in(MetersPerSecond));
+    private final SwerveTelemetry telemetry = new SwerveTelemetry(Driving.kMaxSpeed.in(MetersPerSecond));
 
     private final CommandXboxController driver = new CommandXboxController(0);
 
     public RobotContainer() {
+        // WPILib 2027 applies its own 0.1 stick deadband by default. TeleopDrive shapes the sticks
+        // itself (Constants.Driving), so turn WPILib's off or small stick movements are lost twice.
+        driver.getController().setLeftXDeadband(0.0);
+        driver.getController().setLeftYDeadband(0.0);
+        driver.getController().setRightXDeadband(0.0);
+        driver.getController().setRightYDeadband(0.0);
+
         vision = new Vision(
             buildCameras(),
             new VisionFilter(VisionFilter.Config.defaults(
@@ -70,9 +77,9 @@ public class RobotContainer {
     }
 
     private void configureBindings() {
-        driver.back().onTrue(Commands.runOnce(drivetrain::seedFieldCentric).ignoringDisable(true));
+        driver.view().onTrue(Commands.runOnce(drivetrain::seedFieldCentric).ignoringDisable(true));
         driver.rightStick().whileTrue(drivetrain.lockWheelsCommand());
-        driver.start().onTrue(vision.saveRewindCommand());
+        driver.menu().onTrue(vision.saveRewindCommand());
 
         // Season mechanisms: bind them here.
     }
@@ -88,8 +95,9 @@ public class RobotContainer {
         return autos.getAutonomousCommand();
     }
 
-    public Pose2d getPose() {
-        return drivetrain.getState().Pose;
+    /** Where the simulated robot really is; SimSmoke builds its fake camera data from it. */
+    public Pose2d getSimTruePose() {
+        return drivetrain.odometryPose();
     }
 
     public void onDisable() {
