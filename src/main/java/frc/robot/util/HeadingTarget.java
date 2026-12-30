@@ -2,8 +2,7 @@ package frc.robot.util;
 
 import java.util.Optional;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 /**
  * The heading the robot should face, in field coordinates (0 = toward the red alliance wall,
@@ -35,7 +34,7 @@ public final class HeadingTarget {
         }
         if (rateRadPerSec != 0.0) {
             double lead = target.minus(robotHeading).getRadians() + rateRadPerSec * dtSeconds;
-            target = robotHeading.plus(Rotation2d.fromRadians(MathUtil.clamp(lead, -maxLeadRadians, maxLeadRadians)));
+            target = robotHeading.plus(Rotation2d.fromRadians(Math.clamp(lead, -maxLeadRadians, maxLeadRadians)));
         }
         return target;
     }

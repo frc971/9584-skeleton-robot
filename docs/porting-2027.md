@@ -1,54 +1,110 @@
-# Porting to WPILib 2027 and SystemCore
+# WPILib 2027 and Systemcore
 
-This skeleton builds today on **WPILib 2026** (GradleRIO 2026.2.1, Phoenix 6 26.1.1,
-AdvantageKit 26.0.0, BLine-Lib v0.8.4, maple-sim) so it can be built, tested and simulated before the
-2027 tools are final. Everything that depends on the roboRIO is in a few known places, listed here.
-Do them in this order once the 2027 WPILib, Phoenix 6, AdvantageKit and LimelightLib releases are
-out. None of this has been tried yet.
+This branch builds on **WPILib 2027 alpha 8**, the release 971 is using, so students on both teams see
+the same API names. The code builds, passes its unit tests and runs a scripted sim match.
+**It has not run on a Systemcore yet.** The checks that need one are listed below.
 
-## 1. Tools and vendor libraries
+| Piece | Version |
+|---|---|
+| GradleRIO / WPILib | 2027.0.0-alpha-8 (Java 25, Gradle 9.4.1) |
+| Phoenix 6 | 26.70.0-alpha-2 |
+| AdvantageKit | 27.0.0-alpha-7 |
+| Limelight | LimelightLib 2, 2027.1.9-alpha7 |
+| BLine | 2027.0.0-beta.3 |
+| maple-sim | no 2027 release; switched off |
 
-- `build.gradle`: GradleRIO version, and the `roborio` deploy target becomes SystemCore's.
-- `.wpilib/wpilib_preferences.json`: `projectYear`.
-- `vendordeps/`: replace every file with its 2027 version. maple-sim may lag the others; if it
-  does, simulation is what breaks, not the robot. BLine-Lib is built against WPILib 2026.1.1 and
-  comes from JitPack (not a WPILib-hosted repo): check it has a 2027 release, and re-run
-  `./gradlew simSmoke` to see the example auto still follows its path.
-- `.github/workflows/gradle.yml`: the build container image.
-- Run `./gradlew build` and `./gradlew test` and fix what breaks.
+To build outside the WPILib VS Code, point `JAVA_HOME` at a Java 25 JDK. The WPILib alpha 8
+installer includes one.
 
-## 2. Vision timestamps (the one that fails silently)
+## What changed from 2026
 
-The generated `CommandSwerveDrivetrain.addVisionMeasurement` converts the Limelight's capture time with
-`Utils.fpgaToCurrentTime`. That assumes the roboRIO's FPGA clock. SystemCore has no FPGA. If the
-time base is wrong, every vision measurement is applied at the wrong moment, the pose gets worse
-while the robot moves, and nothing reports an error.
+| 2026 | 2027 |
+|---|---|
+| `edu.wpi.first...` | `org.wpilib...` (commands are `org.wpilib.command2`) |
+| `ChassisSpeeds`, `vxMetersPerSecond` | `ChassisVelocities`, `vx` |
+| `SwerveModuleState`, `speedMetersPerSecond` | `SwerveModuleVelocity`, `velocity` |
+| CTRE `getState().Speeds`, `ApplyRobotSpeeds` | `getState().Velocity`, `ApplyRobotVelocity` |
+| `Rotation2d.kZero`, `Alliance.Blue` | `Rotation2d.ZERO`, `Alliance.BLUE` |
+| `DriverStation.isDisabled()`, `.getAlliance()` | `RobotState.isDisabled()`, `MatchState.getAlliance()` |
+| `new Alert(text, type)` | `new Alert(id, text, level)`; the id must be unique |
+| `SendableChooser`, `SmartDashboard.putData` | `Selectable`, `Tunables.publish` |
+| controller `back()`, `start()` | `view()`, `menu()` |
+| test mode, `testInit` | utility mode, `utilityInit` |
+| `robotInit()` | gone; use the constructor |
+| `LimelightHelpers.java` copied into the repo | Limelight's library, from `vendordeps/` |
+| USB log in `/media/sda1/` | `/U/logs/` |
 
-Check: CTRE's and Limelight's 2027 docs for the right conversion. Then drive at speed past tags
-with one camera and compare `Vision/Poses` against `Drive/Pose` in AdvantageScope. They should
-agree while moving, not only when stopped.
+Changes that compile but behave differently:
 
-## 3. Logging location
+- `ChassisVelocities` and `SwerveModuleVelocity` methods such as `optimize` **return** a new value
+  instead of changing the object. Ignoring the result does nothing.
+- WPILib's controllers apply their own 0.1 stick deadband. `RobotContainer` sets it to 0 because
+  `StickShaping` has its own.
+- `Translation2d.getAngle()` returns an `Optional`; it is empty for a zero vector.
+- Limelight camera positions are now y **left**, like WPILib. They were y right.
+- Vision timestamps are no longer converted. WPILib, NetworkTables and Phoenix share one clock
+  (measured in simulation on macOS: within about 0.1 ms).
 
-`Robot.kUsbLogPath` is `/media/sda1/`, where the roboRIO mounts a USB stick. Find SystemCore's log
-storage, change the path, and update the analyzer README's "Getting a log" section (it gives the
-roboRIO address and path).
+## To decide or check on a real Systemcore
 
-## 4. Power distribution
+1. **CAN bus.** `TunerConstants.kCANBus` is still the CANivore named "Turret" from the 2026 robot. To
+   use one of Systemcore's own CAN ports, regenerate in Tuner X, or use `new CANBus(CANPort.CAN_S0)`.
+2. **PDH.** `Robot.kPowerBus` assumes the PDH is on CAN_S0. Check `Power/TotalCurrent` is not 0 while
+   driving.
+3. **USB log.** With a stick in, a file appears in `/U/logs`. With none, the dashboard shows the red
+   "NO LOG IS BEING RECORDED" alert.
+4. **Vision timing.** Drive at speed past tags and compare `Vision/Poses` with `Drive/OdometryPose` in
+   AdvantageScope. They should agree while moving, not only when stopped.
+5. **Camera mounting.** Do the known-pose test in [vision.md](vision.md), because the y sign changed.
+   Limelights need firmware that works with LimelightLib 2.
+6. **Swerve config check.** `Drive/Config/Verified` turns true.
 
-`Robot` reads a REV PDH at CAN ID 1 (`Power/TotalCurrent`, `Power/Voltage`). Check that still
-works on SystemCore and that the analyzer's power check still gets data.
+## The log analyzer
 
-## 5. Every season, whatever the hardware
+The [9584-log-analyzer](https://github.com/frc971/9584-log-analyzer) reads both 2026 and 2027 logs. The
+2027 support is on its `wpilib-2027-logs` branch until that is merged. It has only been checked on
+simulation logs, so run it on the first log from a real Systemcore and check the report makes sense.
+
+Our own signal names are unchanged. What differs in a 2027 log:
+
+- Brief Driver Station drops are not counted. The report says "not available", which means unknown,
+  not zero.
+- The robot's clock does not start near 0, so report times count from the start of the log.
+- `python analyze.py fetch --systemcore` copies the newest log off the robot. Not yet tried on a real one.
+
+## Turning maple-sim back on
+
+Simulation uses CTRE's own swerve model for now, which has no wheel slip and no field to collide with.
+The maple-sim code, with its tuned simulation steer gains, is still in `subsystems/drive/sim/` but is
+not compiled. When maple-sim releases for 2027:
+
+1. Add its vendordep and delete the `sourceSets.main.java.exclude` line in `build.gradle`.
+2. Port the two files in `subsystems/drive/sim/` using the table above.
+3. Bring back the hooks in `Drivetrain.java`. `git log -p -- src/main/java/frc/robot/subsystems/drive/Drivetrain.java`
+   shows them: `regulateModuleConstantsForSimulation`, `startMapleSim` and the `updateSimState` override.
+4. Point `RobotContainer.getSimTruePose` at maple-sim's pose.
+
+## Moving to the beta or kickoff release
+
+Expect mostly renames again, plus one real change: **the field origin moves from the blue corner to
+the center of the field** (2027.1 beta and later). Alpha 8 still uses the blue corner. That affects:
+
+- Path files in `src/main/deploy/autos/paths/`, which need converting.
+- `VisionFilter`'s on-field and field-center rules.
+- `Drivetrain.kSimStartPose`, and the poses in `SimSmoke` and the unit tests.
+- Which Limelight pose we ask for (`MT1_WPIBLUE`, `MT2_WPIBLUE`).
+- The analyzer's field checks.
+
+Check each vendor library has a matching release before moving, and move when 971 does.
+
+## Every season, whatever the hardware
 
 - Regenerate the drivetrain in Tuner X and copy `generated/TunerConstants.java`,
-  `subsystems/CommandSwerveDrivetrain.java` and `Telemetry.java` over the old ones. Do not edit
-  them; team changes go in `Drivetrain` and `SwerveConfigOverrides`. Read the diff: if CTRE changed
-  how `addVisionMeasurement` converts timestamps, that is section 2 above.
+  `subsystems/CommandSwerveDrivetrain.java` and `SwerveTelemetry.java` over the old ones. Do not edit
+  them; team changes go in `Drivetrain` and `SwerveConfigOverrides`.
 - Camera positions and names in `Constants.VisionConstants`.
-- The field: WPILib's default AprilTag layout updates with WPILib, and the vision filter's field
-  size follows it. maple-sim's field structures change too, so re-check the simulation start pose in
-  `Drivetrain.startMapleSim` (a robot started inside a structure just pushes on it).
+- The field: `Constants.Field` uses WPILib's default field, which updates with WPILib, and the vision
+  filter's field size follows it.
 - BLine: robot size and the default speed/acceleration limits in
   `src/main/deploy/autos/config.json`, and the season's paths in `src/main/deploy/autos/paths/`.
 - `docs/analyzer-robot.toml`: CAN IDs, limits, camera names, field size. Copy it to the analyzer.

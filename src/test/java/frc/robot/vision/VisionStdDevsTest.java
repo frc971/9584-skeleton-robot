@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import edu.wpi.first.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose2d;
 
 class VisionStdDevsTest {
     private final VisionStdDevs stdDevs = new VisionStdDevs(VisionStdDevs.Config.defaults());

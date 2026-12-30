@@ -12,8 +12,8 @@ vision rewritten, and the drivetrain rebuilt around the files Tuner X generates.
 
 | Folder | What |
 |---|---|
-| `generated/TunerConstants.java`, `subsystems/CommandSwerveDrivetrain.java`, `Telemetry.java` | made by Tuner X. Replace them, never edit them (see below) |
-| `subsystems/drive/` | `Drivetrain` (the team's subclass of the generated drivetrain), team overrides on top of Tuner X, per-module diagnostics, maple-sim simulation |
+| `generated/TunerConstants.java`, `subsystems/CommandSwerveDrivetrain.java`, `SwerveTelemetry.java` | made by Tuner X. Replace them, never edit them (see below) |
+| `subsystems/drive/` | `Drivetrain` (the team's subclass of the generated drivetrain), team overrides on top of Tuner X, per-module diagnostics |
 | `commands/TeleopDrive.java` | field-centric driving with heading hold; the rotation stick turns a target heading the robot follows |
 | `util/` | stick shaping, the velocity slew limiter, and the target heading `TeleopDrive` uses |
 | `auto/Autos.java` | autonomous routines, followed with [BLine](https://github.com/edanliahovetsky/BLine-Lib). Paths are in `src/main/deploy/autos/paths/` |
@@ -27,9 +27,9 @@ vision rewritten, and the drivetrain rebuilt around the files Tuner X generates.
 |---|---|
 | Left stick | drive (field-centric) |
 | Right stick X | turn |
-| Back | re-zero field-centric "forward" |
+| View (Back) | re-zero field-centric "forward" |
 | Right stick click (hold) | lock wheels in an X |
-| Start | save the last 30 s of Limelight Rewind video |
+| Menu (Start) | save the last 30 s of Limelight Rewind video |
 
 ## Build, test, simulate
 
@@ -63,7 +63,7 @@ signals for students.
 
 Tuner X's swerve generator writes a whole project. Three of its files are used here exactly as
 generated: `generated/TunerConstants.java`, `subsystems/CommandSwerveDrivetrain.java` and
-`Telemetry.java`. Never edit them. Each season (and after a Phoenix update), generate a fresh
+`SwerveTelemetry.java`. Never edit them. Each season (and after a Phoenix update), generate a fresh
 project in Tuner X, copy those three files over, and run `git diff`: that shows exactly what CTRE
 changed this year. Do not copy its `RobotContainer`, `Robot` or `Main`; ours replace them.
 
@@ -72,11 +72,11 @@ Everything the team adds is in `subsystems/drive/Drivetrain.java`, which extends
 team changed from Tuner X's values). `RobotContainer` builds `Drivetrain` directly instead of
 calling `TunerConstants.createDrivetrain()`.
 
-The simulation is maple-sim, not CTRE's simple model, because it models collisions with the field.
-The generated class starts a 4 ms simulation thread that calls `updateSimState`; `Drivetrain`
-overrides that method to step maple-sim instead, so the generated file needs no changes for it.
+The simulation is CTRE's own model, which the generated class runs. The 2026 version used maple-sim,
+which also models collisions with the field; it has no WPILib 2027 release yet
+([docs/porting-2027.md](docs/porting-2027.md) says how to turn it back on).
 
-The current `subsystems/CommandSwerveDrivetrain.java` was taken from CTRE's 2026 example project
+The current `subsystems/CommandSwerveDrivetrain.java` was taken from CTRE's 26.70.0-alpha-2 example project
 (`Phoenix6-Examples/java/SwerveWithPathPlanner`) with its PathPlanner setup removed, which is what
 the generator writes. The first time someone runs the Tuner X generator, replace it with the real
 output and check the diff is empty or small.
@@ -107,15 +107,13 @@ mirrored copy. Mechanism actions during a path are BLine event triggers (`lib_ke
 file, registered with `Autos.registerEvent`). Everything BLine reports while following is logged
 under `Auto/FollowPath/...`; see [docs/logging.md](docs/logging.md).
 
-`./gradlew simSmoke` runs the example auto. In simulation it ends about 0.35 m past the path's end
-because the simulated drivetrain lags its speed commands; check overshoot on the real robot before
-tuning the path gains in `Autos`.
+`./gradlew simSmoke` runs the example auto. In simulation it stops 3 to 6 cm short of the path's end;
+check on the real robot before tuning the path gains in `Autos`.
 
-For WPILib 2027 and SystemCore, see [docs/porting-2027.md](docs/porting-2027.md). This repo builds on
-WPILib 2026 until then.
+This branch builds on WPILib 2027 alpha 8 for Systemcore, and needs Java 25. What changed, and what
+still has to be checked on a real robot, is in [docs/porting-2027.md](docs/porting-2027.md).
 
 ## License
 
 Apache-2.0 ([LICENSE](LICENSE)). WPILib's license is in [WPILib-License.md](WPILib-License.md).
-The Tuner X files are CTRE's generated code, and `vision/LimelightHelpers.java` is Limelight's
-library, each under its own terms.
+The Tuner X files are CTRE's generated code, under its own terms.

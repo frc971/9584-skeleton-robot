@@ -1,18 +1,29 @@
 package frc.robot.sim;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.function.Supplier;
 
 import org.littletonrobotics.junction.Logger;
 
-import edu.wpi.first.hal.AllianceStationID;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.networktables.NetworkTable;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.wpilibj.DriverStation.MatchType;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj.simulation.DriverStationSim;
-import edu.wpi.first.wpilibj.simulation.XboxControllerSim;
+import org.wpilib.hardware.hal.AllianceStationID;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.system.Timer;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.XboxControllerSim;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.networktables.PubSubOption;
+import org.wpilib.networktables.RawPublisher;
 
 /**
  * A scripted 20-second "match" in simulation, with no Driver Station and no GUI, that leaves a
@@ -25,8 +36,8 @@ import edu.wpi.first.wpilibj.simulation.XboxControllerSim;
  *
  * <p>It runs the "Example Forward 1m" BLine auto (selected on the dashboard chooser, as a driver
  * would), then drives teleop with the driver controller through the real TeleopDrive command, and publishes fake
- * Limelight data on the same NetworkTables keys a real Limelight 4 uses, so the whole vision path
- * (LimelightHelpers parsing, filter, weighting, logging) runs. The fake camera includes the 2026
+ * Limelight frames in the same format and on the same NetworkTables topic a real Limelight 4 uses, so
+ * the whole vision path (Limelight's library, filter, weighting, logging) runs. The fake camera includes the 2026
  * mttd q8 bad solve (field center, facing 0 degrees) and wild single-tag estimates, so rejections
  * show up in the log.
  *
@@ -49,22 +60,23 @@ public final class SimSmoke {
 
     private final Supplier<Pose2d> truePose;
     private final XboxControllerSim driver = new XboxControllerSim(0);
-    private final NetworkTable limelight = NetworkTableInstance.getDefault().getTable(kCamera);
+    private final RawPublisher limelight = NetworkTableInstance.getDefault().getTable(kCamera)
+        .getRawTopic("results_msgpack").publish("msgpack", PubSubOption.SEND_ALL);
     private final Random random = new Random(9584);
     private final Timer timer = new Timer();
-    private double heartbeat = 0;
+    private long frameIndex = 0;
 
     public SimSmoke(Supplier<Pose2d> truePose) {
         this.truePose = truePose;
         DriverStationSim.setDsAttached(true);
         DriverStationSim.setFmsAttached(true);
-        DriverStationSim.setAllianceStationId(AllianceStationID.Blue1);
-        DriverStationSim.setMatchType(MatchType.Qualification);
+        DriverStationSim.setAllianceStationId(AllianceStationID.BLUE_1);
+        DriverStationSim.setMatchType(MatchType.QUALIFICATION);
         DriverStationSim.setMatchNumber(1);
         DriverStationSim.setEventName("SIMSMOKE");
         DriverStationSim.setEnabled(false);
         DriverStationSim.notifyNewData();
-        NetworkTableInstance.getDefault().getTable("SmartDashboard/Auto Mode").getEntry("selected").setString(kAuto);
+        NetworkTableInstance.getDefault().getTable("Tunables/Auto Mode/selected").getEntry("tune").setString(kAuto);
         timer.start();
         System.out.println("SimSmoke: scripted match starting");
     }
@@ -73,7 +85,7 @@ public final class SimSmoke {
         double t = timer.get();
         boolean auto = t >= kAutoStart && t < kAutoEnd;
         boolean teleop = t >= kTeleopStart && t < kTeleopEnd;
-        DriverStationSim.setAutonomous(auto);
+        DriverStationSim.setRobotMode(auto ? RobotMode.AUTONOMOUS : RobotMode.TELEOPERATED);
         DriverStationSim.setEnabled(auto || teleop);
         drive(teleop ? t - kTeleopStart : -1);
         DriverStationSim.notifyNewData();
@@ -88,8 +100,7 @@ public final class SimSmoke {
 
     /**
      * Turn in place, strafe, stop (the auto already drove forward 1 m). Kept short and in open
-     * floor near the blue wall: the simulated field has real structures and a robot driven into one
-     * just sits there.
+     * floor near the blue wall, where maple-sim (when it is back) has no structures to drive into.
      */
     private void drive(double t) {
         double forward = 0, left = 0, rotate = 0;
@@ -105,11 +116,6 @@ public final class SimSmoke {
     }
 
     private void publishFakeLimelight(double t) {
-        heartbeat++;
-        limelight.getEntry("hb").setDouble(heartbeat);
-        limelight.getEntry("hw").setDoubleArray(new double[] {48.0, 35.0, 41.0, 60.0});
-        limelight.getEntry("getpipe").setDouble(0);
-
         Pose2d pose = truePose.get();
         double x = pose.getX() + random.nextGaussian() * 0.03;
         double y = pose.getY() + random.nextGaussian() * 0.03;
@@ -130,28 +136,82 @@ public final class SimSmoke {
             tags = 1;
             dist = 4.0;
         }
-        limelight.getEntry("botpose_orb_wpiblue").setDoubleArray(poseArray(x, y, yawDeg, tags, dist, ambiguity));
-        limelight.getEntry("botpose_wpiblue").setDoubleArray(poseArray(x, y, yawDeg, tags, dist, ambiguity));
+        double[] robotPose = {x, y, 0, 0, 0, yawDeg};
+        List<Object> fiducials = new ArrayList<>();
+        for (int i = 0; i < tags; i++) {
+            Map<String, Object> tag = new LinkedHashMap<>();
+            tag.put("fID", i + 1);
+            tag.put("ambig", ambiguity);
+            tag.put("fielded", 1);
+            fiducials.add(tag);
+        }
+        Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("v", 1);
+        frame.put("fidx", ++frameIndex);
+        frame.put("pID", 0);
+        frame.put("cl", 15.0); // capture latency, ms
+        frame.put("tl", 10.0); // targeting latency, ms
+        frame.put("botpose_wpiblue", robotPose);     // MegaTag1
+        frame.put("botpose_orb_wpiblue", robotPose); // MegaTag2
+        frame.put("botpose_tagcount", tags);
+        frame.put("botpose_span", 0.5);
+        frame.put("botpose_avgdist", dist);
+        frame.put("botpose_avgarea", 0.2);
+        frame.put("Fiducial", fiducials);
+        frame.put("hw", Map.of("temp", 48.0, "cpu", 35.0, "ram", 41.0, "fps", 60.0));
+        limelight.set(msgPack(frame));
     }
 
-    /** LimelightHelpers layout: x y z roll pitch yaw latency tagCount span dist area, then 7 per tag. */
-    private static double[] poseArray(double x, double y, double yawDeg, int tags, double dist, double ambiguity) {
-        double[] a = new double[11 + 7 * tags];
-        a[0] = x;
-        a[1] = y;
-        a[5] = yawDeg;
-        a[6] = 25.0; // latency ms
-        a[7] = tags;
-        a[8] = 0.5;
-        a[9] = dist;
-        a[10] = 0.2;
-        for (int i = 0; i < tags; i++) {
-            int b = 11 + 7 * i;
-            a[b] = i + 1;
-            a[b + 4] = dist;
-            a[b + 5] = dist;
-            a[b + 6] = ambiguity;
+    /** Encodes a frame as MessagePack, the format Limelights send. */
+    private static byte[] msgPack(Object value) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try {
+            write(new DataOutputStream(bytes), value);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-        return a;
+        return bytes.toByteArray();
+    }
+
+    private static void write(DataOutputStream out, Object value) throws IOException {
+        switch (value) {
+            case Map<?, ?> map -> {
+                out.writeByte(0xDE);
+                out.writeShort(map.size());
+                for (var entry : map.entrySet()) {
+                    write(out, entry.getKey());
+                    write(out, entry.getValue());
+                }
+            }
+            case List<?> list -> {
+                out.writeByte(0xDC);
+                out.writeShort(list.size());
+                for (Object item : list) {
+                    write(out, item);
+                }
+            }
+            case double[] array -> {
+                out.writeByte(0xDC);
+                out.writeShort(array.length);
+                for (double d : array) {
+                    write(out, d);
+                }
+            }
+            case String text -> {
+                byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+                out.writeByte(0xD9);
+                out.writeByte(utf8.length);
+                out.write(utf8);
+            }
+            case Double d -> {
+                out.writeByte(0xCB);
+                out.writeDouble(d);
+            }
+            case Number n -> {
+                out.writeByte(0xD3);
+                out.writeLong(n.longValue());
+            }
+            default -> throw new IllegalArgumentException("cannot encode " + value.getClass());
+        }
     }
 }

@@ -1,8 +1,9 @@
 package frc.robot;
 
-import static edu.wpi.first.units.Units.Volts;
+import static org.wpilib.units.Units.Volts;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -11,16 +12,18 @@ import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.PowerDistribution;
-import edu.wpi.first.wpilibj.PowerDistribution.ModuleType;
-import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
+import org.wpilib.command2.Command;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.hardware.power.PowerDistribution;
+import org.wpilib.hardware.power.PowerDistribution.ModuleType;
+import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
+import org.wpilib.telemetry.Telemetry;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.command2.CommandScheduler;
 import frc.robot.sim.SimSmoke;
 
 /**
@@ -31,60 +34,63 @@ import frc.robot.sim.SimSmoke;
  */
 public class Robot extends LoggedRobot {
     /**
-     * A USB stick in the roboRIO shows up here. Logs go only to the stick, never to the roboRIO's
-     * own storage, which is small and fills up in a few practices.
-     * SystemCore: the mount point is different; see docs/porting-2027.md.
+     * Logs go to a USB stick, which Systemcore mounts at /U (AdvantageKit writes to /U/logs). They
+     * never go to Systemcore's own storage.
      */
-    private static final String kUsbLogPath = "/media/sda1/";
-    private final Alert noUsbLogAlert = new Alert(
-        "No USB stick in the roboRIO. NO LOG IS BEING RECORDED this session.", AlertType.kError);
+    private static final String kUsbMount = "/U";
+    /** AdvantageKit waits this long after boot for the stick to mount, then gives up on logging. */
+    private static final double kUsbMountTimeoutSec = 15.0;
+    private final Alert noUsbLogAlert = new Alert("NoUsbLog",
+        "No USB stick in the Systemcore. NO LOG IS BEING RECORDED this session. Insert one and restart robot code.",
+        Level.HIGH);
+    private final double bootTimeSec = Timer.getMonotonicTimestamp();
+    private boolean usbMounted = false;
 
     private final RobotContainer robotContainer;
-    private final PowerDistribution pdh = new PowerDistribution(1, ModuleType.kRev);
+    /** Systemcore CAN port the REV PDH is wired to. */
+    private static final CANPort kPowerBus = CANPort.CAN_S0;
+    private final PowerDistribution pdh = new PowerDistribution(kPowerBus, 1, ModuleType.REV);
     private Command autonomousCommand;
 
     public Robot() {
         configureLogging();
         robotContainer = new RobotContainer();
-        SmartDashboard.putData(CommandScheduler.getInstance());
-        RobotController.setBrownoutVoltage(Volts.of(6.1));
+        RobotController.setBrownoutVoltages(Volts.of(6.1), Volts.of(6.8));
+        if (RobotBase.isSimulation()) {
+            DriverStationBackend.silenceJoystickConnectionAlert(true);
+        }
     }
 
     private void configureLogging() {
         Logger.recordMetadata("ProjectName", "9584-skeleton-robot");
         Logger.recordMetadata("Robot", RobotBase.isReal() ? "Real" : "Simulation");
 
-        if (RobotBase.isReal()) {
-            Path usb = Path.of(kUsbLogPath);
-            boolean usbPresent = Files.isDirectory(usb) && Files.isWritable(usb);
-            noUsbLogAlert.set(!usbPresent);
-            if (usbPresent) {
-                Logger.addDataReceiver(new WPILOGWriter(kUsbLogPath));
-            } else {
-                DriverStation.reportError("No USB stick in the roboRIO; no log will be recorded.", false);
-            }
-        } else {
-            try {
-                Files.createDirectories(Path.of("logs"));
-            } catch (IOException ex) {
-                DriverStation.reportError("Failed to create logs directory: " + ex.getMessage(), false);
-            }
-            Logger.addDataReceiver(new WPILOGWriter("logs/"));
-        }
+        // On the robot this is the USB stick (/U/logs); in simulation it is logs/ in the project.
+        Logger.addDataReceiver(new WPILOGWriter());
         Logger.addDataReceiver(new NT4Publisher());
         Logger.start();
     }
 
-    @Override
-    public void robotInit() {
-        if (RobotBase.isSimulation()) {
-            DriverStation.silenceJoystickConnectionWarning(true);
+    /** The stick can mount a few seconds after robot code starts, so keep looking until AdvantageKit gives up. */
+    private void checkUsbLog() {
+        if (RobotBase.isSimulation() || usbMounted
+            || Timer.getMonotonicTimestamp() - bootTimeSec > kUsbMountTimeoutSec) {
+            return;
         }
+        try (var mounts = Files.lines(Path.of("/proc/mounts"))) {
+            usbMounted = mounts.map(line -> line.split("\\s+"))
+                .anyMatch(f -> f.length >= 2 && f[1].equalsIgnoreCase(kUsbMount));
+        } catch (IOException | UncheckedIOException ex) {
+            usbMounted = false;
+        }
+        noUsbLogAlert.set(!usbMounted);
     }
 
     @Override
     public void robotPeriodic() {
         CommandScheduler.getInstance().run();
+        Telemetry.log("Commands", CommandScheduler.getInstance());
+        checkUsbLog();
         logPowerAndCan();
     }
 
@@ -93,7 +99,7 @@ public class Robot extends LoggedRobot {
         Logger.recordOutput("Power/TotalCurrent", pdh.getTotalCurrent());
         Logger.recordOutput("Power/Voltage", pdh.getVoltage());
 
-        var canStatus = RobotController.getCANStatus();
+        var canStatus = RobotController.getCANStatus(kPowerBus);
         Logger.recordOutput("CAN/BusUtilization", canStatus.percentBusUtilization);
         Logger.recordOutput("CAN/BusOffCount", canStatus.busOffCount);
         Logger.recordOutput("CAN/TxFullCount", canStatus.txFullCount);
@@ -135,7 +141,7 @@ public class Robot extends LoggedRobot {
     }
 
     @Override
-    public void testInit() {
+    public void utilityInit() {
         CommandScheduler.getInstance().cancelAll();
     }
 
@@ -144,7 +150,7 @@ public class Robot extends LoggedRobot {
     @Override
     public void simulationInit() {
         if (SimSmoke.requested()) {
-            simSmoke = new SimSmoke(robotContainer::getPose);
+            simSmoke = new SimSmoke(robotContainer::getSimTruePose);
         }
     }
 

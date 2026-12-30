@@ -1,6 +1,6 @@
 package frc.robot.vision;
 
-import edu.wpi.first.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose2d;
 
 /**
  * One robot pose estimate from one camera, in a form that does not depend on which camera brand
@@ -9,9 +9,8 @@ import edu.wpi.first.math.geometry.Pose2d;
  *
  * @param camera            camera name, e.g. "limelight-front"
  * @param pose              robot pose on the field, blue-alliance origin (WPILib convention)
- * @param timestampSeconds  when the image was captured, on the robot's FPGA clock. The drivetrain
- *                          converts it to the Phoenix time base before handing it to the pose
- *                          estimator (see CommandSwerveDrivetrain.addVisionMeasurement).
+ * @param timestampSeconds  when the image was captured, on the robot's monotonic clock
+ *                          (Timer.getMonotonicTimestamp), the clock Phoenix also uses
  * @param tagCount          AprilTags used in this estimate
  * @param avgTagDistMeters  average camera-to-tag distance
  * @param maxAmbiguity      worst single-tag ambiguity reported (0 = certain, 1 = coin flip); 0 if

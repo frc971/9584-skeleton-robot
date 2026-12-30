@@ -1,8 +1,8 @@
 package frc.robot.commands;
 
-import static edu.wpi.first.units.Units.MetersPerSecond;
-import static edu.wpi.first.units.Units.Radians;
-import static edu.wpi.first.units.Units.RadiansPerSecond;
+import static org.wpilib.units.Units.MetersPerSecond;
+import static org.wpilib.units.Units.Radians;
+import static org.wpilib.units.Units.RadiansPerSecond;
 
 import java.util.function.DoubleSupplier;
 
@@ -13,10 +13,10 @@ import com.ctre.phoenix6.swerve.SwerveModule.SteerRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.ctre.phoenix6.swerve.SwerveRequest.ForwardPerspectiveValue;
 
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.system.Timer;
+import org.wpilib.command2.Command;
 import frc.robot.Constants.Driving;
 import frc.robot.subsystems.drive.Drivetrain;
 import frc.robot.util.HeadingTarget;
@@ -168,8 +168,8 @@ public class TeleopDrive extends Command {
 
     /** The robot's current field velocity, so a limiter starting mid-motion does not jerk to zero. */
     private Translation2d fieldVelocity() {
-        var speeds = drivetrain.getState().Speeds; // robot-relative
-        return new Translation2d(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond)
+        var speeds = drivetrain.getState().Velocity; // robot-relative
+        return new Translation2d(speeds.vx, speeds.vy)
             .rotateBy(drivetrain.getState().Pose.getRotation());
     }
 }

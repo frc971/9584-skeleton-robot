@@ -6,7 +6,7 @@ package frc.robot.subsystems.drive.sim;
 //
 // This code is licensed under MIT license (see https://mit-license.org/)
 
-import static edu.wpi.first.units.Units.*;
+import static org.wpilib.units.Units.*;
 
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
@@ -19,11 +19,11 @@ import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.system.plant.DCMotor;
-import edu.wpi.first.units.measure.*;
-import edu.wpi.first.wpilibj.RobotBase;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.units.measure.*;
+import org.wpilib.framework.RobotBase;
 import org.ironmaple.simulation.SimulatedArena;
 import org.ironmaple.simulation.drivesims.COTS;
 import org.ironmaple.simulation.drivesims.SwerveDriveSimulation;
@@ -128,8 +128,8 @@ public class MapleSimSwerveDrivetrain {
     pigeonSim.setRawYaw(mapleSimDrive.getSimulatedDriveTrainPose().getRotation().getMeasure());
     pigeonSim.setAngularVelocityZ(
         RadiansPerSecond.of(
-            mapleSimDrive.getDriveTrainSimulatedChassisSpeedsRobotRelative()
-                .omegaRadiansPerSecond));
+            mapleSimDrive.getDriveTrainSimulatedChassisVelocitiesRobotRelative()
+                .omega));
   }
 
   /**

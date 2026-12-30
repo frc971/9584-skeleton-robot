@@ -1,6 +1,6 @@
 package frc.robot.util;
 
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation2d;
 
 /**
  * Limits how fast a 2D value (here, the robot's commanded field velocity) can change.
@@ -13,7 +13,7 @@ import edu.wpi.first.math.geometry.Translation2d;
  */
 public final class VectorSlewLimiter {
     private final double maxRatePerSecond;
-    private Translation2d last = Translation2d.kZero;
+    private Translation2d last = Translation2d.ZERO;
 
     /** @param maxRatePerSecond largest change per second (m/s² for a velocity); infinity disables */
     public VectorSlewLimiter(double maxRatePerSecond) {

@@ -29,7 +29,7 @@ BackRight  = { drive = 7, steer = 8, encoder = 23 }
 pigeon = 26
 
 [power]
-brownout_v = 6.0              # Robot.java sets 6.1; the RIO reports 6.0
+brownout_v = 6.0              # Robot.java sets 6.1
 
 [vision]
 cameras = ["limelight-front", "limelight-back", "limelight-left"]   # Constants.VisionConstants

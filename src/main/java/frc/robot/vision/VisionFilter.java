@@ -3,8 +3,8 @@ package frc.robot.vision;
 import java.util.ArrayDeque;
 import java.util.Iterator;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Translation2d;
 
 /**
  * Decides whether one vision estimate should reach the pose estimator, and records why not.

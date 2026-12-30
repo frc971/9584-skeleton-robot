@@ -10,17 +10,17 @@ import java.util.OptionalDouble;
 
 import org.littletonrobotics.junction.Logger;
 
-import edu.wpi.first.math.Matrix;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.system.Timer;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
 
 /**
  * AprilTag localization: reads every camera, decides which estimates to trust, feeds the pose
@@ -59,7 +59,7 @@ public class Vision extends SubsystemBase {
         double odometryUncertaintyMeters();
 
         /**
-         * @param timestampSeconds capture time on the FPGA clock; the drivetrain converts it
+         * @param timestampSeconds capture time on the robot's monotonic clock
          */
         void addVisionMeasurement(Pose2d pose, double timestampSeconds, Matrix<N3, N1> stdDevs);
     }
@@ -80,7 +80,7 @@ public class Vision extends SubsystemBase {
     private final Map<String, Double> lastMegaTag1Timestamps = new HashMap<>();
     private final GyroDriftCheck gyroDrift = new GyroDriftCheck();
     private final EnumMap<RejectReason, Integer> reasonCounts = new EnumMap<>(RejectReason.class);
-    private final Alert gyroDriftAlert = new Alert("", AlertType.kWarning);
+    private final Alert gyroDriftAlert = new Alert("GyroDrift", "", Level.MEDIUM);
     private final List<Alert> cameraAlerts = new ArrayList<>();
 
     private boolean wasEnabled = false;
@@ -99,7 +99,7 @@ public class Vision extends SubsystemBase {
             reasonCounts.put(r, 0);
         }
         for (VisionCamera camera : this.cameras) {
-            cameraAlerts.add(new Alert(camera.name() + " is not sending frames", AlertType.kError));
+            cameraAlerts.add(new Alert(camera.name() + "/NoFrames", camera.name() + " is not sending frames", Level.HIGH));
         }
         Logger.recordOutput(kLog + "CameraNames",
             this.cameras.stream().map(VisionCamera::name).toArray(String[]::new));
@@ -244,8 +244,8 @@ public class Vision extends SubsystemBase {
      * gyro from vision is a decision a person should make (pit, before the match).
      */
     private void checkGyroWhileDisabled(Pose2d robotPose) {
-        double now = Timer.getFPGATimestamp();
-        if (!DriverStation.isDisabled()) {
+        double now = Timer.getTimestamp();
+        if (!RobotState.isDisabled()) {
             // The check is about the heading the match will START with; enabled data is stale for that.
             gyroDrift.clear();
             gyroDriftAlert.set(false);
@@ -279,13 +279,13 @@ public class Vision extends SubsystemBase {
 
     /** Saves the whole match's Rewind video on every camera when an FMS match ends. */
     private void saveRewindAtMatchEnd() {
-        boolean enabled = DriverStation.isEnabled();
-        if (wasEnabled && !enabled && wasTeleop && DriverStation.isFMSAttached()) {
+        boolean enabled = RobotState.isEnabled();
+        if (wasEnabled && !enabled && wasTeleop && RobotState.isFMSAttached()) {
             saveRewind(LimelightCamera.kMaxRewindSeconds, "match end");
         }
         wasEnabled = enabled;
         if (enabled) {
-            wasTeleop = DriverStation.isTeleop();
+            wasTeleop = RobotState.isTeleop();
         }
     }
 
@@ -312,8 +312,8 @@ public class Vision extends SubsystemBase {
             || reason == RejectReason.LARGE_CORRECTION
             || reason == RejectReason.OFF_FIELD
             || reason == RejectReason.FIELD_CENTER;
-        double now = Timer.getFPGATimestamp();
-        if (!interesting || !DriverStation.isEnabled() || now - lastSnapshotSec < kSnapshotIntervalSec) {
+        double now = Timer.getTimestamp();
+        if (!interesting || !RobotState.isEnabled() || now - lastSnapshotSec < kSnapshotIntervalSec) {
             return;
         }
         lastSnapshotSec = now;
