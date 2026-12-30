@@ -22,7 +22,8 @@ python3 ../9584-log-analyzer/tools/match_report.py logs/<newest>.wpilog --robot 
 
 Expected in a sim log: a **PROBLEM** that the swerve config check never passed, and config read
 timeouts. Simulated motors do not answer config reads; a real robot does. Everything else should
-come back clean, except for what the analyzer cannot read in 2027 logs yet
+come back clean, except that cameras other than `limelight-front` never send a frame, and the fake
+camera's repeated wrong estimates cause a few pose jumps. 2027 logs need the analyzer's 2027 support
 ([porting-2027.md](porting-2027.md)).
 
 All `Drive/...` and `Vision/...` names below are under `/RealOutputs/`.

@@ -61,15 +61,16 @@ Changes that compile but behave differently:
 
 ## The log analyzer
 
-The [9584-log-analyzer](https://github.com/frc971/9584-log-analyzer) does not fully understand 2027
-logs yet. Our own signal names are unchanged, but the framework's are not:
+The [9584-log-analyzer](https://github.com/frc971/9584-log-analyzer) reads both 2026 and 2027 logs. The
+2027 support is on its `wpilib-2027-logs` branch until that is merged. It has only been checked on
+simulation logs, so run it on the first log from a real Systemcore and check the report makes sense.
 
-- Struct types `ChassisVelocities` and `SwerveModuleVelocity` are not in its list, so robot speeds come
-  out as nonsense.
-- `/DriverStation/Autonomous` is now `/DriverStation/RobotMode` (a string).
-- `/SystemStats/BrownedOut` and `/SystemStats/CommsDisableCount` are gone, so the brownout and comms
-  checks silently find nothing. Brownouts are in `/SystemStats/Faults/Brownout`.
-- Times no longer start near 0.
+Our own signal names are unchanged. What differs in a 2027 log:
+
+- Brief Driver Station drops are not counted. The report says "not available", which means unknown,
+  not zero.
+- The robot's clock does not start near 0, so report times count from the start of the log.
+- `python analyze.py fetch --systemcore` copies the newest log off the robot. Not yet tried on a real one.
 
 ## Turning maple-sim back on
 
